@@ -32,6 +32,7 @@ var harvest_trees: Array[Vector2] = [
 var harvest_rocks: Array[Vector2] = [
     Vector2(330, 155), Vector2(700, 245), Vector2(440, 95)
 ]
+var campfires: Array[Vector2] = []
 
 func _ready() -> void:
     rng.seed = 27491
@@ -141,12 +142,14 @@ func _craft_campfire() -> void:
     if wood >= 5 and stone >= 3:
         wood -= 5
         stone -= 3
-        _show_message("Fogueira fabricada!")
+        campfires.append(player_position + Vector2(0, 18))
+        _show_message("Fogueira construída!")
+        _save_game(false)
     else:
         _show_message("Fogueira: precisa de 5 madeiras e 3 pedras.")
     queue_redraw()
 
-func _save_game() -> void:
+func _save_game(show_feedback: bool = true) -> void:
     var data := {
         "wood": wood,
         "stone": stone,
@@ -155,15 +158,36 @@ func _save_game() -> void:
         "hunger": hunger,
         "thirst": thirst,
         "day_clock": day_clock,
-        "day_number": day_number
+        "day_number": day_number,
+        "harvest_trees": _vectors_to_data(harvest_trees),
+        "harvest_rocks": _vectors_to_data(harvest_rocks),
+        "campfires": _vectors_to_data(campfires)
     }
     var file := FileAccess.open("user://wild_frontier_2d_save.json", FileAccess.WRITE)
     if file == null:
-        _show_message("Falha ao salvar.")
+        if show_feedback:
+            _show_message("Falha ao salvar.")
         return
     file.store_string(JSON.stringify(data))
     file.close()
-    _show_message("Progresso salvo!")
+    if show_feedback:
+        _show_message("Progresso salvo!")
+
+func _vectors_to_data(points: Array[Vector2]) -> Array:
+    var result: Array = []
+    for point in points:
+        result.append([point.x, point.y])
+    return result
+
+func _data_to_vectors(value: Variant, fallback: Array[Vector2]) -> Array[Vector2]:
+    var result: Array[Vector2] = []
+    if value is Array:
+        for item in value:
+            if item is Array and item.size() >= 2:
+                result.append(Vector2(float(item[0]), float(item[1])))
+    if result.is_empty() and not value is Array:
+        return fallback.duplicate()
+    return result
 
 func _load_game() -> void:
     if not FileAccess.file_exists("user://wild_frontier_2d_save.json"):
@@ -181,6 +205,9 @@ func _load_game() -> void:
         thirst = clampf(float(parsed.get("thirst", 100.0)), 0.0, 100.0)
         day_clock = fposmod(float(parsed.get("day_clock", 0.30)), 1.0)
         day_number = maxi(1, int(parsed.get("day_number", 1)))
+        harvest_trees = _data_to_vectors(parsed.get("harvest_trees", null), harvest_trees)
+        harvest_rocks = _data_to_vectors(parsed.get("harvest_rocks", null), harvest_rocks)
+        campfires = _data_to_vectors(parsed.get("campfires", []), [])
 
 func _show_message(value: String) -> void:
     message = value
@@ -221,11 +248,25 @@ func _draw() -> void:
         _draw_tree(p)
     for p in harvest_rocks:
         _draw_rock(p)
+    for p in campfires:
+        _draw_campfire(p)
 
     _draw_water_feature()
     _draw_player(player_position)
     _draw_touch_controls()
     _draw_hud()
+
+func _draw_campfire(p: Vector2) -> void:
+    paint_oval(Rect2(p + Vector2(-22, 9), Vector2(44, 13)), Color(0, 0, 0, 0.22))
+    draw_line(p + Vector2(-15, 5), p + Vector2(15, -3), Color("#65452f"), 7.0)
+    draw_line(p + Vector2(-13, -3), p + Vector2(14, 6), Color("#795239"), 7.0)
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-8, 1), p + Vector2(-5, -16), p + Vector2(1, -28),
+        p + Vector2(8, -14), p + Vector2(7, 1)
+    ]), Color("#e58a32"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-3, 1), p + Vector2(0, -13), p + Vector2(4, -4)
+    ]), Color("#ffd36a"))
 
 func _draw_water_feature() -> void:
     paint_oval(Rect2(Vector2(735, 25), Vector2(145, 72)), Color("#426f78"))
