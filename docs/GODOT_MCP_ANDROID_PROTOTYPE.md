@@ -105,3 +105,24 @@ Depois de habilitar o addon no Godot e copiar o token pelo botão do painel:
 Se o Termux não tiver Python, instale-o com `pkg install python`. O teste usa somente a biblioteca padrão do Python e não instala dependências externas.
 
 A conexão entre aplicativos Android via loopback pode depender das permissões e políticas de rede da versão do Android/editor. Se a conexão falhar, não altere o endereço para `0.0.0.0`: mantenha a ponte restrita ao loopback e investigue primeiro a permissão/rede local.
+
+
+## Adaptador MCP para Termux (etapa seguinte)
+
+Foi adicionado o arquivo `tools/godot_mcp_android/mcp_server.py`, que registra quatro ferramentas MCP somente de leitura:
+- `godot_ping`
+- `godot_project_info`
+- `godot_list_files`
+- `godot_read_file`
+
+Dependência: `mcp` (SDK oficial Python). Instalação no Termux:
+```bash
+python -m pip install -r tools/godot_mcp_android/requirements-mcp.txt
+```
+
+Configurar `GODOT_MCP_TOKEN` com o token atual exibido no painel do Godot e iniciar:
+```bash
+python tools/godot_mcp_android/mcp_server.py
+```
+
+O adaptador escuta somente em `127.0.0.1:3001` e usa Streamable HTTP em `/mcp`. Não exponha essa porta por Cloudflare ou outro túnel ainda: a camada de autenticação HTTP externa e a integração com o host ChatGPT ainda precisam ser configuradas e testadas. O token do Godot autentica a conexão local entre o adaptador e o editor, não protege por si só o endpoint HTTP do adaptador.
