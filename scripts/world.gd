@@ -423,7 +423,7 @@ func _draw_night_overlay() -> void:
     var daylight := (sin((day_clock - 0.25) * TAU) + 1.0) * 0.5
     var darkness := (1.0 - daylight) * 0.62
     if darkness > 0.01:
-        draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.025, 0.045, 0.12, darkness))
+        draw_rect(Rect2(camera_offset, VIEW_SIZE), Color(0.025, 0.045, 0.12, darkness))
 
 func _draw_campfire(p: Vector2) -> void:
     # Halo quente desenhado por cima da camada noturna.
@@ -561,21 +561,22 @@ func _update_animals(delta: float) -> bool:
 
 
 func _is_animal_position_blocked(candidate: Vector2) -> bool:
-    var obstacles: Array[Dictionary] = []
-    for p in [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]:
-        obstacles.append({"position": p, "radius": 23.0})
-    for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
-        obstacles.append({"position": p, "radius": 20.0})
+    const ANIMAL_RADIUS := 10.0
+    for chunk in loaded_chunks.values():
+        for p in chunk["trees"]:
+            if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
+                return true
+        for p in chunk["rocks"]:
+            if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
+                return true
+        for p in chunk["bushes"]:
+            if candidate.distance_to(p) < ANIMAL_RADIUS + 20.0:
+                return true
     for p in harvest_trees:
-        obstacles.append({"position": p, "radius": 23.0})
-    obstacles.append({"position": Vector2(675,255), "radius": 23.0})
+        if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
+            return true
     for p in harvest_rocks:
-        obstacles.append({"position": p, "radius": 23.0})
-
-    for obstacle in obstacles:
-        var center: Vector2 = obstacle["position"]
-        var animal_radius := 10.0
-        if candidate.distance_squared_to(center) < pow(float(obstacle["radius"]) + animal_radius, 2.0):
+        if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
             return true
     return false
 
