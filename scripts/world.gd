@@ -71,9 +71,7 @@ func _process(delta: float) -> void:
     else:
         player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
 
-    player_position += player_velocity * delta
-    player_position.x = clampf(player_position.x, 28.0, WORLD_SIZE.x - 28.0)
-    player_position.y = clampf(player_position.y, 70.0, WORLD_SIZE.y - 25.0)
+    _move_player_with_collisions(delta)
     if player_velocity.length() > 8.0:
         player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
 
@@ -97,6 +95,48 @@ func _process(delta: float) -> void:
     var fauna_moved := _update_animals(delta)
     if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved:
         queue_redraw()
+
+
+func _move_player_with_collisions(delta: float) -> void:
+    # Resolve X e Y separadamente para permitir deslizar pelas bordas.
+    var next_x := player_position + Vector2(player_velocity.x * delta, 0.0)
+    next_x.x = clampf(next_x.x, 28.0, WORLD_SIZE.x - 28.0)
+    if not _is_position_blocked(next_x):
+        player_position.x = next_x.x
+    else:
+        player_velocity.x = 0.0
+
+    var next_y := player_position + Vector2(0.0, player_velocity.y * delta)
+    next_y.y = clampf(next_y.y, 70.0, WORLD_SIZE.y - 25.0)
+    if not _is_position_blocked(next_y):
+        player_position.y = next_y.y
+    else:
+        player_velocity.y = 0.0
+
+
+func _is_position_blocked(candidate: Vector2) -> bool:
+    const PLAYER_RADIUS := 13.0
+    var obstacles: Array[Dictionary] = []
+
+    # Troncos fixos e arbustos do cenário.
+    for p in [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]:
+        obstacles.append({"position": p, "radius": 19.0})
+    for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
+        obstacles.append({"position": p, "radius": 17.0})
+
+    # Recursos continuam sólidos enquanto ainda existem no mundo.
+    for p in harvest_trees:
+        obstacles.append({"position": p, "radius": 19.0})
+    obstacles.append({"position": Vector2(675,255), "radius": 20.0})
+    for p in harvest_rocks:
+        obstacles.append({"position": p, "radius": 20.0})
+
+    for obstacle in obstacles:
+        var obstacle_position: Vector2 = obstacle["position"]
+        var combined_radius := PLAYER_RADIUS + float(obstacle["radius"])
+        if candidate.distance_squared_to(obstacle_position) < combined_radius * combined_radius:
+            return true
+    return false
 
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
