@@ -7,7 +7,7 @@ extends Node2D
 const WORLD_SIZE := Vector2(960.0, 540.0)
 const VIEW_SIZE := Vector2(960.0, 540.0)
 const WORLD_SEED := 27491
-const CHUNK_LOAD_RADIUS := 2
+const CHUNK_LOAD_RADIUS := 1
 const PLAYER_SPEED := 190.0
 const PLAYER_ACCELERATION := 780.0
 const PLAYER_DECELERATION := 980.0
@@ -37,6 +37,7 @@ var day_number := 1
 var hunger := 100.0
 var thirst := 100.0
 var survival_tick := 0.0
+var fauna_update_accumulator := 0.0
 var message := ""
 var message_time := 0.0
 var inventory_open := false
@@ -104,7 +105,13 @@ func _process(delta: float) -> void:
         if message_time <= 0.0:
             message = ""
 
-    var fauna_moved := _update_animals(delta)
+    fauna_update_accumulator += delta
+    var fauna_moved := false
+    if fauna_update_accumulator >= 0.08:
+        var fauna_delta := fauna_update_accumulator
+        fauna_update_accumulator = 0.0
+        fauna_moved = _update_animals(fauna_delta)
+
     if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved:
         queue_redraw()
 
@@ -126,7 +133,11 @@ func _move_player_with_collisions(delta: float) -> void:
 
 func _is_position_blocked(candidate: Vector2) -> bool:
     const PLAYER_RADIUS := 13.0
-    for chunk in loaded_chunks.values():
+    var candidate_chunk := Vector2i(floori(candidate.x / WorldChunkGenerator.CHUNK_SIZE), floori(candidate.y / WorldChunkGenerator.CHUNK_SIZE))
+    for coord in loaded_chunks.keys():
+        if absi(coord.x - candidate_chunk.x) > 1 or absi(coord.y - candidate_chunk.y) > 1:
+            continue
+        var chunk: Dictionary = loaded_chunks[coord]
         for p in chunk["trees"]:
             if candidate.distance_to(p) < PLAYER_RADIUS + 19.0:
                 return true
@@ -404,12 +415,13 @@ func _draw_world_chunks() -> void:
             "desert": ground = Color("#c6a66a")
             "snow": ground = Color("#c4d0cf")
             "swamp": ground = Color("#536f50")
-        draw_rect(Rect2(origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE)), ground)
-        var local_rng := RandomNumberGenerator.new()
-        var coord: Vector2i = chunk["coord"]
-        local_rng.seed = int(hash(coord) ^ WORLD_SEED)
-        for i in range(105):
-            var p := origin + Vector2(local_rng.randf_range(8.0, WorldChunkGenerator.CHUNK_SIZE - 8.0), local_rng.randf_range(8.0, WorldChunkGenerator.CHUNK_SIZE - 8.0))
+        var chunk_rect := Rect2(origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE))
+        if not _world_rect_is_visible(chunk_rect):
+            continue
+        draw_rect(chunk_rect, ground)
+        var ground_details: Array = chunk.get("ground_details", [])
+        for i in range(ground_details.size()):
+            var p: Vector2 = ground_details[i]
             var detail := Color("#759d61")
             if biome == "desert":
                 detail = Color("#d9bd82") if i % 2 == 0 else Color("#a98b59")
@@ -419,7 +431,7 @@ func _draw_world_chunks() -> void:
                 detail = Color("#78906a")
             elif i % 3 == 0:
                 detail = Color("#527b48")
-            draw_line(p, p + Vector2(local_rng.randf_range(-2.0, 2.0), local_rng.randf_range(2.0, 6.0)), detail, 2.0)
+            draw_line(p, p + Vector2(-1.5 if i % 2 == 0 else 1.5, 3.5), detail, 2.0)
         for pond in chunk["ponds"]:
             draw_circle(pond, 54.0, Color("#426f78"))
             draw_circle(pond, 46.0, Color("#57909a"))
@@ -444,9 +456,21 @@ func _draw_ground_details() -> void:
         draw_circle(p + Vector2(3, -5), 2.2, petal)
         draw_circle(p, 2.0, Color("#e9bd55"))
 
+func _world_rect_is_visible(world_rect: Rect2) -> bool:
+    var visible_rect := Rect2(camera_offset - Vector2(120.0, 120.0), VIEW_SIZE + Vector2(240.0, 240.0))
+    return visible_rect.intersects(world_rect)
+
+
+func _position_is_visible(world_position: Vector2) -> bool:
+    return _world_rect_is_visible(Rect2(world_position - Vector2(100.0, 110.0), Vector2(200.0, 220.0)))
+
+
 func _draw_sorted_world_objects() -> void:
     var objects: Array[Dictionary] = []
     for chunk in loaded_chunks.values():
+        var chunk_origin: Vector2 = chunk["origin"]
+        if not _world_rect_is_visible(Rect2(chunk_origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE))):
+            continue
         for p in chunk["bushes"]:
             objects.append({"kind": "bush", "position": p})
         for p in chunk["trees"]:
@@ -454,13 +478,17 @@ func _draw_sorted_world_objects() -> void:
         for p in chunk["rocks"]:
             objects.append({"kind": "rock", "position": p})
     for p in harvest_trees:
-        objects.append({"kind": "tree", "position": p})
+        if _position_is_visible(p):
+            objects.append({"kind": "tree", "position": p})
     for p in harvest_rocks:
-        objects.append({"kind": "rock", "position": p})
+        if _position_is_visible(p):
+            objects.append({"kind": "rock", "position": p})
     for p in campfires:
-        objects.append({"kind": "fire", "position": p})
+        if _position_is_visible(p):
+            objects.append({"kind": "fire", "position": p})
     for animal in animals:
-        objects.append({"kind": "animal", "position": animal["position"], "animal": animal})
+        if _position_is_visible(animal["position"]):
+            objects.append({"kind": "animal", "position": animal["position"], "animal": animal})
     objects.append({"kind": "player", "position": player_position})
     objects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
         return float(a["position"].y) < float(b["position"].y)
@@ -624,7 +652,11 @@ func _update_animals(delta: float) -> bool:
 
 func _is_animal_position_blocked(candidate: Vector2) -> bool:
     const ANIMAL_RADIUS := 10.0
-    for chunk in loaded_chunks.values():
+    var candidate_chunk := Vector2i(floori(candidate.x / WorldChunkGenerator.CHUNK_SIZE), floori(candidate.y / WorldChunkGenerator.CHUNK_SIZE))
+    for coord in loaded_chunks.keys():
+        if absi(coord.x - candidate_chunk.x) > 1 or absi(coord.y - candidate_chunk.y) > 1:
+            continue
+        var chunk: Dictionary = loaded_chunks[coord]
         for p in chunk["trees"]:
             if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
                 return true
