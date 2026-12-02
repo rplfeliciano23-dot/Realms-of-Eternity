@@ -257,22 +257,66 @@ func _draw() -> void:
         var p := Vector2(rng.randf_range(0, 960), rng.randf_range(320, 430))
         draw_circle(p, rng.randf_range(1.0, 2.5), Color("#8f704f"))
 
-    for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
-        _draw_bush(p)
-    _draw_rock(Vector2(675,255))
-    for p in [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]:
-        _draw_tree(p)
-    for p in harvest_trees:
-        _draw_tree(p)
-    for p in harvest_rocks:
-        _draw_rock(p)
+    _draw_ground_details()
     _draw_water_feature()
     _draw_night_overlay()
-    for p in campfires:
-        _draw_campfire(p)
-    _draw_player(player_position)
+    _draw_sorted_world_objects()
     _draw_touch_controls()
     _draw_hud()
+
+func _draw_ground_details() -> void:
+    # Pequenas manchas de vegetacao quebram a repeticao do chao sem pesar no Android.
+    for i in range(58):
+        var p := Vector2(rng.randf_range(18.0, 942.0), rng.randf_range(82.0, 520.0))
+        if p.distance_to(Vector2(805, 60)) < 95.0:
+            continue
+        var leaf_color := Color("#8eae6d") if i % 3 == 0 else Color("#527b48")
+        draw_line(p, p + Vector2(-3.0, -5.0), leaf_color, 2.0, true)
+        draw_line(p + Vector2(1.0, 1.0), p + Vector2(4.0, -4.0), leaf_color, 2.0, true)
+    # Flores pequenas, agrupadas em pontos fixos para nao piscar entre frames.
+    var flower_spots := [Vector2(175, 250), Vector2(520, 115), Vector2(755, 420), Vector2(390, 455), Vector2(90, 345), Vector2(625, 300)]
+    for i in range(flower_spots.size()):
+        var p: Vector2 = flower_spots[i]
+        var petal := Color("#e7d9a0") if i % 2 == 0 else Color("#d9b5a1")
+        draw_line(p + Vector2(0, 5), p + Vector2(0, -4), Color("#456c3d"), 2.0, true)
+        draw_circle(p + Vector2(-3, -5), 2.2, petal)
+        draw_circle(p + Vector2(3, -5), 2.2, petal)
+        draw_circle(p, 2.0, Color("#e9bd55"))
+
+func _draw_sorted_world_objects() -> void:
+    # Ordena troncos, pedras, arbustos, fogueiras e jogador pela coordenada Y.
+    # Isso faz objetos parecerem passar a frente ou atras do personagem.
+    var objects: Array[Dictionary] = []
+    var fixed_bushes := [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]
+    var fixed_trees := [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]
+    for p in fixed_bushes:
+        objects.append({"kind": "bush", "position": p})
+    for p in fixed_trees:
+        objects.append({"kind": "tree", "position": p})
+    for p in harvest_trees:
+        objects.append({"kind": "tree", "position": p})
+    objects.append({"kind": "rock", "position": Vector2(675,255)})
+    for p in harvest_rocks:
+        objects.append({"kind": "rock", "position": p})
+    for p in campfires:
+        objects.append({"kind": "fire", "position": p})
+    objects.append({"kind": "player", "position": player_position})
+    objects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
+        return float(a["position"].y) < float(b["position"].y)
+    )
+    for item in objects:
+        var p: Vector2 = item["position"]
+        match String(item["kind"]):
+            "bush":
+                _draw_bush(p)
+            "tree":
+                _draw_tree(p)
+            "rock":
+                _draw_rock(p)
+            "fire":
+                _draw_campfire(p)
+            "player":
+                _draw_player(p)
 
 func _draw_night_overlay() -> void:
     var daylight := (sin((day_clock - 0.25) * TAU) + 1.0) * 0.5
