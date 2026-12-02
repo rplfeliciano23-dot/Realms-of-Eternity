@@ -1,0 +1,88 @@
+# Godot MCP Android Bridge Prototype 0.1.0
+
+## Objetivo
+
+Criar uma integração separada para o editor Godot executado diretamente no Android. Esta implementação NÃO altera o jogo, suas cenas ou scripts. O plugin fica isolado em `addons/godot_mcp_android/` e deve ser habilitado manualmente.
+
+## Pesquisa técnica e decisão
+
+O plugin upstream `AAAYNMMM/godot-mcp-chatgpt` v0.5.0 declara como plataforma primária Windows x64 e foi validado com Godot 4.7.2 Standard x64. Sua arquitetura usa o cliente oficial OpenAI Secure MCP Tunnel e um servidor MCP HTTP hospedado dentro do Godot. Não é correto copiar o executável Windows para Android nem presumir compatibilidade do túnel.
+
+Referências:
+- Upstream: https://github.com/AAAYNMMM/godot-mcp-chatgpt
+- Status e plataforma validada: https://github.com/AAAYNMMM/godot-mcp-chatgpt/blob/main/docs/PROGRESS.md
+- Quick Start: https://github.com/AAAYNMMM/godot-mcp-chatgpt/blob/main/docs/QUICKSTART.md
+- Godot Android Editor 4.7: https://docs.godotengine.org/en/4.7/tutorials/editor/using_the_android_editor.html
+
+O editor Android suporta desenvolvimento de projetos e plugins GDScript, mas o suporte a GDExtension depende de binários Android fornecidos pelo autor. Por isso, o protótipo começa em GDScript puro e TCP loopback.
+
+## Arquitetura proposta
+
+```
+ChatGPT
+   |
+MCP adapter no Termux (a implementar)
+   |
+TCP loopback 127.0.0.1:18765
+   |
+Godot MCP Android Bridge (este addon)
+   |
+Editor Godot / projeto aberto
+```
+
+O addon não implementa o protocolo MCP nem o Secure MCP Tunnel. Ele é apenas a ponte local inicial. O adaptador MCP no Termux será uma etapa separada, usando a infraestrutura Termux já existente do usuário.
+
+## Estado da versão 0.1.0
+
+Implementado como protótipo de leitura:
+- Servidor TCP limitado a 127.0.0.1:18765.
+- Token aleatório por sessão, exibido no painel do plugin.
+- `ping` para confirmar comunicação.
+- `project_info` para ler informações básicas do projeto.
+- `list_files` para listar arquivos permitidos em `res://`.
+- `read_file` para ler arquivos de texto permitidos.
+- Limites de tamanho de pedido/arquivo e profundidade de listagem.
+- Sem escrita, exclusão, execução de comandos shell ou acesso fora do projeto.
+
+## Protocolo local provisório
+
+Uma linha JSON UTF-8 por conexão TCP. Exemplo:
+
+```json
+{"token":"TOKEN_EXIBIDO_NO_PAINEL","method":"ping"}
+```
+
+Métodos permitidos:
+- `ping`
+- `project_info`
+- `list_files` com `path` opcional (padrão `res://`)
+- `read_file` com `path`
+
+O servidor responde com um objeto JSON em uma linha e encerra a conexão.
+
+## Instalação isolada
+
+1. Faça backup do projeto antes de qualquer teste.
+2. Copie a pasta `addons/godot_mcp_android/` para o projeto de teste.
+3. No Godot, abra Projeto > Configurações do Projeto > Plugins.
+4. Habilite **Godot MCP Android Bridge**.
+5. Confira o painel inferior **MCP Android**. Ele deve mostrar o endereço local e o token da sessão.
+6. Não compartilhe o token. Ele muda quando o editor é reiniciado.
+
+## Limitações e validação pendente
+
+- Ainda não foi executado no dispositivo Android real.
+- Ainda não há adaptador MCP para Termux conectado a esta porta.
+- Ainda não há conexão com o ChatGPT.
+- A comunicação entre processos Android via loopback precisa ser testada no aparelho.
+- A compatibilidade de API/GDScript precisa ser confirmada abrindo o projeto no Godot 4.7.2.
+- O servidor é somente leitura. Edição, execução de jogo, screenshots e testes ficam bloqueados até uma etapa posterior com permissões explícitas e controles de segurança.
+
+## Critério de conclusão da primeira etapa
+
+A primeira etapa só será considerada validada quando:
+1. O plugin habilitar sem erro no Godot Android 4.7.2.
+2. O painel MCP Android aparecer.
+3. Um cliente local no Termux conseguir conectar a 127.0.0.1:18765.
+4. `ping`, `project_info` e `list_files` responderem corretamente.
+5. Nenhum arquivo do jogo for alterado pelo teste.
