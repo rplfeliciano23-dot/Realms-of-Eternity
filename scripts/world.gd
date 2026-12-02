@@ -248,15 +248,24 @@ func _draw() -> void:
         _draw_tree(p)
     for p in harvest_rocks:
         _draw_rock(p)
+    _draw_water_feature()
+    _draw_night_overlay()
     for p in campfires:
         _draw_campfire(p)
-
-    _draw_water_feature()
     _draw_player(player_position)
     _draw_touch_controls()
     _draw_hud()
 
+func _draw_night_overlay() -> void:
+    var daylight := (sin((day_clock - 0.25) * TAU) + 1.0) * 0.5
+    var darkness := (1.0 - daylight) * 0.62
+    if darkness > 0.01:
+        draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.025, 0.045, 0.12, darkness))
+
 func _draw_campfire(p: Vector2) -> void:
+    # Halo quente desenhado por cima da camada noturna.
+    draw_circle(p + Vector2(0, -8), 78, Color(1.0, 0.48, 0.12, 0.055))
+    draw_circle(p + Vector2(0, -8), 49, Color(1.0, 0.58, 0.18, 0.09))
     paint_oval(Rect2(p + Vector2(-22, 9), Vector2(44, 13)), Color(0, 0, 0, 0.22))
     draw_line(p + Vector2(-15, 5), p + Vector2(15, -3), Color("#65452f"), 7.0)
     draw_line(p + Vector2(-13, -3), p + Vector2(14, 6), Color("#795239"), 7.0)
