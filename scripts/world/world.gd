@@ -31,10 +31,10 @@ func _ready() -> void:
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
     var env := Environment.new()
-    env.background_mode = Environment.BG_SKY
-    var sky := Sky.new()
-    sky.sky_material = ProceduralSkyMaterial.new()
-    env.sky = sky
+    # Fundo de cor sólida para evitar compilação de sky shader na primeira
+    # abertura em GPUs móveis mais limitadas.
+    env.background_mode = Environment.BG_COLOR
+    env.background_color = Color(0.36, 0.55, 0.68, 1.0)
     env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     env.ambient_light_color = Color(0.72, 0.82, 0.92)
     env.ambient_light_energy = 0.65
@@ -44,7 +44,7 @@ func _create_environment() -> void:
     var sun := DirectionalLight3D.new()
     sun.rotation_degrees = Vector3(-48, -32, 0)
     sun.light_energy = 1.15
-    sun.shadow_enabled = true
+    sun.shadow_enabled = false
     add_child(sun)
 
 func _create_ground() -> void:
@@ -69,11 +69,11 @@ func _create_ground() -> void:
     add_child(ground)
 
 func _create_forest() -> void:
-    for i in range(44):
-        var angle := TAU * float(i) / 44.0
+    for i in range(22):
+        var angle := TAU * float(i) / 22.0
         var radius := randf_range(14.0, 34.0)
         _make_tree(Vector3(cos(angle) * radius, 0, sin(angle) * radius))
-    for i in range(24):
+    for i in range(12):
         var point := Vector3(randf_range(-48, 48), 0, randf_range(-48, 48))
         if point.length() > 30.0:
             _make_tree(point)
