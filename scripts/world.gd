@@ -37,6 +37,13 @@ var harvest_rocks: Array[Vector2] = [
 ]
 var campfires: Array[Vector2] = []
 
+# Fauna ambiente: animais vagam pelo mapa e fogem quando o jogador se aproxima.
+var animals: Array[Dictionary] = [
+    {"species": "deer", "position": Vector2(155, 180), "direction": Vector2(0.8, 0.25), "speed": 34.0, "turn_timer": 1.4},
+    {"species": "rabbit", "position": Vector2(625, 395), "direction": Vector2(-0.5, 0.7), "speed": 48.0, "turn_timer": 0.8},
+    {"species": "rabbit", "position": Vector2(470, 125), "direction": Vector2(0.3, 0.9), "speed": 44.0, "turn_timer": 2.1}
+]
+
 func _ready() -> void:
     rng.seed = 27491
     _load_game()
@@ -71,7 +78,8 @@ func _process(delta: float) -> void:
         if message_time <= 0.0:
             message = ""
 
-    if movement.length() > 0.01 or message_time > 0.0:
+    var fauna_moved := _update_animals(delta)
+    if movement.length() > 0.01 or message_time > 0.0 or fauna_moved:
         queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -300,6 +308,8 @@ func _draw_sorted_world_objects() -> void:
         objects.append({"kind": "rock", "position": p})
     for p in campfires:
         objects.append({"kind": "fire", "position": p})
+    for animal in animals:
+        objects.append({"kind": "animal", "position": animal["position"], "animal": animal})
     objects.append({"kind": "player", "position": player_position})
     objects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
         return float(a["position"].y) < float(b["position"].y)
@@ -315,6 +325,8 @@ func _draw_sorted_world_objects() -> void:
                 _draw_rock(p)
             "fire":
                 _draw_campfire(p)
+            "animal":
+                _draw_animal(p, item["animal"])
             "player":
                 _draw_player(p)
 
@@ -389,6 +401,60 @@ func _draw_action_button(center: Vector2, caption: String) -> void:
     draw_circle(center, 43, Color(0.12, 0.18, 0.12, 0.78))
     draw_arc(center, 43, 0.0, TAU, 48, Color("#f1e8c9"), 3.0)
     draw_string(ThemeDB.fallback_font, center + Vector2(-31, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff4d7"))
+
+func _update_animals(delta: float) -> bool:
+    var changed := false
+    for animal in animals:
+        var pos: Vector2 = animal["position"]
+        var direction: Vector2 = animal["direction"]
+        var distance_to_player := pos.distance_to(player_position)
+
+        # A fauna reage ao jogador e dispara para longe, sem combate nesta etapa.
+        if distance_to_player < 125.0:
+            direction = (pos - player_position).normalized()
+            animal["turn_timer"] = 0.45
+        else:
+            animal["turn_timer"] = float(animal["turn_timer"]) - delta
+            if float(animal["turn_timer"]) <= 0.0:
+                var angle := rng.randf_range(-1.0, 1.0)
+                direction = direction.rotated(angle).normalized()
+                animal["turn_timer"] = rng.randf_range(1.0, 3.2)
+
+        var speed := float(animal["speed"])
+        if distance_to_player < 125.0:
+            speed *= 2.25
+        pos += direction * speed * delta
+        if pos.x < 35.0 or pos.x > WORLD_SIZE.x - 35.0:
+            direction.x *= -1.0
+        if pos.y < 95.0 or pos.y > WORLD_SIZE.y - 35.0:
+            direction.y *= -1.0
+        pos.x = clampf(pos.x, 35.0, WORLD_SIZE.x - 35.0)
+        pos.y = clampf(pos.y, 95.0, WORLD_SIZE.y - 35.0)
+        animal["position"] = pos
+        animal["direction"] = direction
+        changed = true
+    return changed
+
+func _draw_animal(p: Vector2, animal: Dictionary) -> void:
+    var is_deer := String(animal["species"]) == "deer"
+    var scale := 1.0 if is_deer else 0.72
+    var fur := Color("#a9784d") if is_deer else Color("#b88c61")
+    var shadow_size := Vector2(34.0, 12.0) if is_deer else Vector2(23.0, 9.0)
+    paint_oval(Rect2(p + Vector2(-shadow_size.x * 0.5, 7), shadow_size), Color(0.03, 0.05, 0.03, 0.25))
+    # Corpo e pernas em silhuetas simples, mantendo leitura em tela pequena.
+    paint_oval(Rect2(p + Vector2(-15.0 * scale, -13.0 * scale), Vector2(30.0 * scale, 18.0 * scale)), fur)
+    draw_line(p + Vector2(-8.0 * scale, -1.0 * scale), p + Vector2(-10.0 * scale, 9.0 * scale), Color("#594333"), 2.5 * scale, true)
+    draw_line(p + Vector2(7.0 * scale, -1.0 * scale), p + Vector2(9.0 * scale, 9.0 * scale), Color("#594333"), 2.5 * scale, true)
+    draw_circle(p + Vector2(13.0 * scale, -12.0 * scale), 6.0 * scale, fur)
+    draw_circle(p + Vector2(15.0 * scale, -14.0 * scale), 1.2 * scale, Color("#241d18"))
+    if is_deer:
+        draw_line(p + Vector2(11, -19), p + Vector2(8, -27), Color("#76583b"), 2.0, true)
+        draw_line(p + Vector2(8, -27), p + Vector2(5, -30), Color("#76583b"), 1.5, true)
+        draw_line(p + Vector2(14, -19), p + Vector2(17, -27), Color("#76583b"), 2.0, true)
+        draw_line(p + Vector2(17, -27), p + Vector2(20, -30), Color("#76583b"), 1.5, true)
+    else:
+        draw_line(p + Vector2(11, -15), p + Vector2(9, -27), Color("#a9784d"), 3.0, true)
+        draw_line(p + Vector2(15, -15), p + Vector2(17, -27), Color("#a9784d"), 3.0, true)
 
 func _draw_player(p: Vector2) -> void:
     # Personagem com volume, roupa em camadas e sombra no chao.
