@@ -85,6 +85,11 @@ func _build_ui() -> void:
     var collect_button := _make_button(root, "COLETAR", Vector2(-145, -112), Vector2(112, 58))
     collect_button.pressed.connect(_on_collect)
 
+    var craft_button := _make_button(root, "FOGUEIRA", Vector2(-270, -112), Vector2(112, 58))
+    craft_button.pressed.connect(_on_craft)
+    var save_button := _make_button(root, "SALVAR", Vector2(-270, -185), Vector2(112, 58))
+    save_button.pressed.connect(_on_save)
+
     var hint := Label.new()
     hint.text = "Arraste à esquerda para mover • Arraste à direita para olhar"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -125,3 +130,13 @@ func update_status(hp: float, food: float, water: float, items: Dictionary) -> v
 func show_message(value: String) -> void:
     message_label.text = value
     message_timer = 2.0
+
+func _on_craft() -> void:
+    if player and player.has_method("craft_item"):
+        var crafted: bool = player.craft_item(&"campfire")
+        show_message("Fogueira fabricada!" if crafted else "Precisa de 5 madeiras e 3 pedras.")
+
+func _on_save() -> void:
+    if player and player.has_method("save_progress"):
+        var saved: bool = player.save_progress()
+        show_message("Progresso salvo!" if saved else "Nao foi possivel salvar.")
