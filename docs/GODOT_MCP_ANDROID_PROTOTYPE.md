@@ -86,3 +86,22 @@ A primeira etapa só será considerada validada quando:
 3. Um cliente local no Termux conseguir conectar a 127.0.0.1:18765.
 4. `ping`, `project_info` e `list_files` responderem corretamente.
 5. Nenhum arquivo do jogo for alterado pelo teste.
+
+
+## Teste pelo Termux
+
+Depois de habilitar o addon no Godot e copiar o token pelo botão do painel:
+
+1. Coloque o script `tools/godot_mcp_android/test_bridge.py` em uma pasta acessível ao Termux.
+2. Defina o token na sessão atual do Termux:
+   `export GODOT_MCP_TOKEN='cole_o_token_aqui'`
+3. Execute:
+   `python test_bridge.py ping`
+4. Depois:
+   `python test_bridge.py project_info`
+   `python test_bridge.py list_files`
+   `python test_bridge.py read_file --path res://project.godot`
+
+Se o Termux não tiver Python, instale-o com `pkg install python`. O teste usa somente a biblioteca padrão do Python e não instala dependências externas.
+
+A conexão entre aplicativos Android via loopback pode depender das permissões e políticas de rede da versão do Android/editor. Se a conexão falhar, não altere o endereço para `0.0.0.0`: mantenha a ponte restrita ao loopback e investigue primeiro a permissão/rede local.
