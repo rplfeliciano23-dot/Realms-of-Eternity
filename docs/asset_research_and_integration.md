@@ -98,3 +98,11 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 3. Criar cenas reutilizáveis para árvore, rocha, arbusto, recurso coletável e animal.
 4. Integrar animações e efeitos somente depois de confirmar importação e desempenho no Android.
 5. Testar a cena principal e a cena de preview no CI a cada alteração.
+
+## Orientação visual do personagem — segunda melhoria
+
+- O personagem agora preserva a direção completa do comando, incluindo diagonais, sem alterar a velocidade de deslocamento.
+- A renderização diferencia frente, costas e perfil, com detalhes faciais apropriados para cada orientação.
+- Braços e pernas acompanham o ciclo de passos com balanço sincronizado ao movimento.
+- Esta é uma melhoria procedural de transição. Ainda não substitui spritesheets desenhadas por artista, nem oferece quadros de animação completos para cada direção.
+- O próximo salto visual depende da seleção e importação dos arquivos de arte reais, com licença conferida e teste de leitura no celular.
