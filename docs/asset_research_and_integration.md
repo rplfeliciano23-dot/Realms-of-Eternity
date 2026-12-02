@@ -135,3 +135,15 @@ Foi criado `scripts/world_chunk_generator.gd`, um gerador determinístico de reg
 - O gerador devolve posições em coordenadas globais, preparadas para streaming e salvamento por região.
 
 **Estado desta etapa:** a fundação do gerador foi adicionada ao repositório, mas ainda não está conectada ao movimento, à câmera e à renderização do jogo. Portanto, a barreira do mapa atual ainda não foi removida nesta entrega. A integração jogável exige a próxima etapa: câmera seguindo o jogador, carregamento/descarregamento dos chunks visíveis e colisões/recursos por coordenada global. Não apresentar esta etapa como mundo infinito já funcional.
+
+
+## Streaming de mundo e câmera — integração inicial
+
+- A cena principal acompanha o jogador com uma câmera lógica centrada na viewport.
+- O limite retangular global foi removido do movimento do jogador e da fauna.
+- O gerador de chunks está conectado ao mundo ativo: carrega uma grade 5 × 5 ao redor do jogador e libera regiões distantes.
+- O terreno é desenhado por bioma e usa uma semente estável por coordenada, incluindo detalhes de chão e lagoas.
+- Árvores, pedras e arbustos das regiões carregadas entram na ordenação visual e nas verificações de colisão.
+- O streaming ocorre quando o jogador cruza para outra coordenada de chunk. A grade carregada tem raio de dois chunks.
+- Limitação atual: recursos gerados ainda não têm estado de coleta persistente por chunk; os recursos iniciais e o salvamento legado continuam existindo. A fauna inicial ainda precisa de spawn/população por bioma e persistência.
+- Não foi possível confirmar execução no Godot nesta alteração; testar a cena no editor e no Android antes de considerar o streaming validado.
