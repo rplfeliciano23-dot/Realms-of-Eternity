@@ -1,6 +1,6 @@
 extends Node
 
-var clock: Node
+var clock: Variant
 var sun: DirectionalLight3D
 var world_environment: WorldEnvironment
 
