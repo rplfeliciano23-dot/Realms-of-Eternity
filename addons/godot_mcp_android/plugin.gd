@@ -104,7 +104,9 @@ func _handle_request(request: Variant) -> Dictionary:
 			var root := str(request.get("path", "res://"))
 			if not _is_safe_project_path(root):
 				return {"ok": false, "error": "path_outside_project"}
-			return {"ok": true, "result": {"files": _list_files(root, 0)}}
+			var files: Array[String] = []
+			_list_files(root, 0, files)
+			return {"ok": true, "result": {"files": files}}
 		"read_file":
 			var path := str(request.get("path", ""))
 			if not _is_safe_project_path(path) or not ALLOWED_EXTENSIONS.has(path.get_extension().to_lower()):
@@ -123,25 +125,23 @@ func _handle_request(request: Variant) -> Dictionary:
 func _is_safe_project_path(path: String) -> bool:
 	return path.begins_with("res://") and not path.contains("..") and not path.contains("\\") and path.length() <= 512
 
-func _list_files(path: String, depth: int) -> Array[String]:
-	var results: Array[String] = []
+func _list_files(path: String, depth: int, results: Array[String]) -> void:
 	if depth > 5 or results.size() >= 200:
-		return results
+		return
 	var directory := DirAccess.open(path)
 	if directory == null:
-		return results
+		return
 	directory.list_dir_begin()
 	var item := directory.get_next()
-	while item != "":
+	while item != "" and results.size() < 200:
 		if item != "." and item != ".." and not item.begins_with("."):
 			var child := path.path_join(item)
 			if directory.current_is_dir():
-				results.append_array(_list_files(child, depth + 1))
+				_list_files(child, depth + 1, results)
 			elif ALLOWED_EXTENSIONS.has(item.get_extension().to_lower()):
 				results.append(child)
 		item = directory.get_next()
 	directory.list_dir_end()
-	return results
 
 func _send_response(peer: StreamPeerTCP, response: Dictionary) -> void:
 	peer.put_data((JSON.stringify(response) + "\n").to_utf8_buffer())
