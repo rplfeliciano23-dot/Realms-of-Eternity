@@ -114,3 +114,13 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - A colisão usa círculos simples e leves, adequados ao protótipo mobile atual.
 - Os obstáculos não são removidos pela colisão; árvores e pedras só deixam de bloquear quando forem coletadas/removidas do mundo.
 - Esta etapa ainda não implementa polígonos de colisão por cena nem colisões entre animais e cenário.
+
+## Movimentação da fauna — segunda melhoria
+
+- Cervo e coelhos agora usam aceleração e desaceleração graduais, evitando mudanças instantâneas de velocidade.
+- A direção é ajustada progressivamente, produzindo curvas em vez de giros secos.
+- O comportamento de passeio inclui pequenas pausas aleatórias.
+- Ao detectar o jogador, os animais entram em fuga, aceleram e tentam se afastar.
+- A fauna tenta evitar árvores, arbustos e pedras, deslizando pelo eixo livre quando possível.
+- A animação de passos acompanha a velocidade efetiva do animal.
+- O comportamento continua sendo uma simulação leve por código; ainda não inclui navegação avançada, animações em spritesheet ou testes de execução confirmados no dispositivo.
