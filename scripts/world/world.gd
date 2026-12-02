@@ -25,6 +25,7 @@ func _ready() -> void:
     add_child(hud)
     player.set("hud", hud)
     hud.set("player", player)
+    player.load_progress()
     print("[WILD FRONTIER 3D] Mundo, personagem e HUD criados.")
 
 func _create_environment() -> void:
