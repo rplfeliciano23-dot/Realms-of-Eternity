@@ -19,7 +19,7 @@ func _enter_tree() -> void:
 	_create_panel()
 	var err := _server.listen(PORT, "127.0.0.1")
 	if err == OK:
-		_set_status("Ativo em 127.0.0.1:%d" % PORT)
+		_set_status("Ativo em 127.0.0.1:%d | aguardando conexão" % PORT)
 	else:
 		_set_status("Falha ao iniciar servidor: %s" % error_string(err))
 
@@ -28,6 +28,7 @@ func _process(_delta: float) -> void:
 		var peer := _server.take_connection()
 		if peer != null:
 			_clients.append({"peer": peer, "buffer": ""})
+			_set_status("TCP conectado | clientes: %d" % _clients.size())
 	_process_clients()
 
 func _exit_tree() -> void:
@@ -71,6 +72,7 @@ func _process_clients() -> void:
 		peer.poll()
 		if peer.get_status() != StreamPeerTCP.STATUS_CONNECTED:
 			_clients.remove_at(i)
+			_set_status("Cliente desconectado | clientes: %d" % _clients.size())
 			continue
 		var available := peer.get_available_bytes()
 		if available > 0:
@@ -78,18 +80,23 @@ func _process_clients() -> void:
 			if packet[0] == OK:
 				entry["buffer"] = str(entry["buffer"]) + (packet[1] as PackedByteArray).get_string_from_utf8()
 				_clients[i] = entry
-			if str(entry["buffer"]).length() > MAX_REQUEST_BYTES:
-				_send_response(peer, {"ok": false, "error": "request_too_large"})
-				_clients.remove_at(i)
-				continue
+				_set_status("Recebidos %d bytes do Termux" % available)
+			else:
+				_set_status("Erro ao ler dados: %s" % error_string(packet[0]))
+		if str(entry["buffer"]).length() > MAX_REQUEST_BYTES:
+			_send_response(peer, {"ok": false, "error": "request_too_large"})
+			_clients.remove_at(i)
+			continue
 		var buffer := str(entry["buffer"])
 		var newline := buffer.find("\n")
 		if newline >= 0:
 			var request_text := buffer.substr(0, newline).strip_edges()
+			_set_status("Pedido recebido | processando JSON")
 			var request = JSON.parse_string(request_text)
 			var response := _handle_request(request)
 			_send_response(peer, response)
 			_clients.remove_at(i)
+			_set_status("Resposta processada: %s" % str(response.get("error", "OK")))
 
 func _handle_request(request: Variant) -> Dictionary:
 	if not request is Dictionary:
@@ -146,5 +153,7 @@ func _list_files(path: String, depth: int, results: Array[String]) -> void:
 	directory.list_dir_end()
 
 func _send_response(peer: StreamPeerTCP, response: Dictionary) -> void:
-	peer.put_data((JSON.stringify(response) + "\n").to_utf8_buffer())
+	var err := peer.put_data((JSON.stringify(response) + "\n").to_utf8_buffer())
+	if err != OK:
+		_set_status("Falha ao enviar resposta: %s" % error_string(err))
 	peer.disconnect_from_host()
