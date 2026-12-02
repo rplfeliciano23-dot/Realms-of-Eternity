@@ -2,6 +2,7 @@ extends Node3D
 
 const PLAYER_SCRIPT = preload("res://scripts/player/player_controller.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/hud.gd")
+const DAY_NIGHT_SCRIPT = preload("res://addons/survival_core/day_night_clock.gd")
 
 func _ready() -> void:
     print("[WILD FRONTIER 3D] Inicializando mundo...")
@@ -10,6 +11,7 @@ func _ready() -> void:
     _create_ground()
     _create_forest()
     _create_resources()
+    _create_day_night_clock()
 
     var player := CharacterBody3D.new()
     player.name = "Player"
@@ -128,3 +130,17 @@ func _create_resources() -> void:
         collision.shape = collision_shape
         resource.add_child(collision)
         add_child(resource)
+
+func _create_day_night_clock() -> void:
+    var clock: Node = DAY_NIGHT_SCRIPT.new()
+    clock.name = "DayNightClock"
+    add_child(clock)
+    var environment_node: WorldEnvironment = get_node_or_null("WorldEnvironment")
+    var sun_node: DirectionalLight3D = get_node_or_null("DirectionalLight3D")
+    if environment_node == null or sun_node == null:
+        return
+    clock.process_mode = Node.PROCESS_MODE_PAUSABLE
+    clock.set_meta("sun", sun_node.get_path())
+    clock.set_meta("environment", environment_node.get_path())
+    clock.set_process(true)
+    clock.set_script(load("res://scripts/world/day_night_driver.gd"))
