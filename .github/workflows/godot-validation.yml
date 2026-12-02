@@ -9,16 +9,16 @@ on:
 
 jobs:
   validate:
-    name: Import and run project (Godot 4.3)
+    name: Import and run project (Godot 4.7.2)
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install Godot 4.3
+      - name: Install Godot 4.7.2
         uses: chickensoft-games/setup-godot@v1
         with:
-          version: 4.3.0
+          version: 4.7.2
           use-dotnet: false
 
       - name: Check project import and script parsing
