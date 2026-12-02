@@ -106,3 +106,11 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - Braços e pernas acompanham o ciclo de passos com balanço sincronizado ao movimento.
 - Esta é uma melhoria procedural de transição. Ainda não substitui spritesheets desenhadas por artista, nem oferece quadros de animação completos para cada direção.
 - O próximo salto visual depende da seleção e importação dos arquivos de arte reais, com licença conferida e teste de leitura no celular.
+
+## Colisão com o cenário — etapa de exploração
+
+- O jogador agora colide com árvores, arbustos e pedras fixas, além dos recursos coletáveis ainda presentes no mapa.
+- O deslocamento resolve os eixos horizontal e vertical separadamente; ao encostar em um obstáculo, o personagem pode continuar deslizando pela lateral quando houver espaço.
+- A colisão usa círculos simples e leves, adequados ao protótipo mobile atual.
+- Os obstáculos não são removidos pela colisão; árvores e pedras só deixam de bloquear quando forem coletadas/removidas do mundo.
+- Esta etapa ainda não implementa polígonos de colisão por cena nem colisões entre animais e cenário.
