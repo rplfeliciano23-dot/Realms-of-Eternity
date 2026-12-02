@@ -463,34 +463,96 @@ func _update_animals(delta: float) -> bool:
     for animal in animals:
         var pos: Vector2 = animal["position"]
         var direction: Vector2 = animal["direction"]
+        var velocity: Vector2 = animal.get("velocity", Vector2.ZERO)
         var distance_to_player := pos.distance_to(player_position)
+        var fleeing := distance_to_player < 145.0
+        var target_direction := direction
 
-        # A fauna reage ao jogador e dispara para longe, sem combate nesta etapa.
-        if distance_to_player < 125.0:
-            direction = (pos - player_position).normalized()
-            animal["turn_timer"] = 0.45
+        if fleeing:
+            # Fuga com direção antecipada e curva gradual, sem virada instantânea.
+            target_direction = (pos - player_position).normalized()
+            if target_direction.length_squared() < 0.01:
+                target_direction = Vector2.RIGHT
+            animal["pause_timer"] = 0.0
+            animal["turn_timer"] = 0.35
         else:
-            animal["turn_timer"] = float(animal["turn_timer"]) - delta
+            var pause_timer := maxf(0.0, float(animal.get("pause_timer", 0.0)) - delta)
+            animal["pause_timer"] = pause_timer
+            animal["turn_timer"] = float(animal.get("turn_timer", 1.0)) - delta
             if float(animal["turn_timer"]) <= 0.0:
-                var angle := rng.randf_range(-1.0, 1.0)
-                direction = direction.rotated(angle).normalized()
-                animal["turn_timer"] = rng.randf_range(1.0, 3.2)
+                var angle := rng.randf_range(-1.15, 1.15)
+                target_direction = direction.rotated(angle).normalized()
+                animal["turn_timer"] = rng.randf_range(1.6, 3.8)
+                # Pequenas pausas dão ritmo de animal explorando o ambiente.
+                if rng.randf() < 0.22:
+                    animal["pause_timer"] = rng.randf_range(0.35, 0.9)
 
-        var speed := float(animal["speed"])
-        if distance_to_player < 125.0:
-            speed *= 2.25
-        animal["walk_phase"] = float(animal.get("walk_phase", 0.0)) + delta * (speed / 9.0)
-        pos += direction * speed * delta
-        if pos.x < 35.0 or pos.x > WORLD_SIZE.x - 35.0:
-            direction.x *= -1.0
-        if pos.y < 95.0 or pos.y > WORLD_SIZE.y - 35.0:
-            direction.y *= -1.0
-        pos.x = clampf(pos.x, 35.0, WORLD_SIZE.x - 35.0)
-        pos.y = clampf(pos.y, 95.0, WORLD_SIZE.y - 35.0)
+        var turn_rate := 2.2 if fleeing else 1.25
+        direction = direction.move_toward(target_direction, turn_rate * delta).normalized()
+        var base_speed := float(animal["speed"])
+        var target_speed := base_speed * (2.0 if fleeing else 0.72)
+        if float(animal.get("pause_timer", 0.0)) > 0.0 and not fleeing:
+            target_speed = 0.0
+
+        var acceleration := 115.0 if fleeing else 55.0
+        velocity = velocity.move_toward(direction * target_speed, acceleration * delta)
+
+        # Evita árvores, arbustos e pedras, tentando deslizar pelo eixo livre.
+        var movement := velocity * delta
+        var next_position := pos + movement
+        if _is_animal_position_blocked(next_position):
+            var x_position := pos + Vector2(movement.x, 0.0)
+            var y_position := pos + Vector2(0.0, movement.y)
+            var moved := false
+            if not _is_animal_position_blocked(x_position):
+                pos.x = x_position.x
+                moved = true
+            if not _is_animal_position_blocked(y_position):
+                pos.y = y_position.y
+                moved = true
+            if not moved:
+                direction = direction.rotated(rng.randf_range(1.2, 2.4)).normalized()
+                velocity *= 0.25
+        else:
+            pos = next_position
+
+        if pos.x < 38.0 or pos.x > WORLD_SIZE.x - 38.0:
+            direction.x = -direction.x
+            velocity.x *= 0.35
+        if pos.y < 98.0 or pos.y > WORLD_SIZE.y - 38.0:
+            direction.y = -direction.y
+            velocity.y *= 0.35
+
+        pos.x = clampf(pos.x, 38.0, WORLD_SIZE.x - 38.0)
+        pos.y = clampf(pos.y, 98.0, WORLD_SIZE.y - 38.0)
         animal["position"] = pos
         animal["direction"] = direction
-        changed = true
+        animal["velocity"] = velocity
+
+        if velocity.length() > 3.0:
+            animal["walk_phase"] = float(animal.get("walk_phase", 0.0)) + delta * (velocity.length() / 9.0)
+        changed = changed or velocity.length() > 0.5 or movement.length() > 0.1
     return changed
+
+
+func _is_animal_position_blocked(candidate: Vector2) -> bool:
+    var obstacles: Array[Dictionary] = []
+    for p in [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]:
+        obstacles.append({"position": p, "radius": 23.0})
+    for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
+        obstacles.append({"position": p, "radius": 20.0})
+    for p in harvest_trees:
+        obstacles.append({"position": p, "radius": 23.0})
+    obstacles.append({"position": Vector2(675,255), "radius": 23.0})
+    for p in harvest_rocks:
+        obstacles.append({"position": p, "radius": 23.0})
+
+    for obstacle in obstacles:
+        var center: Vector2 = obstacle["position"]
+        var animal_radius := 10.0
+        if candidate.distance_squared_to(center) < pow(float(obstacle["radius"]) + animal_radius, 2.0):
+            return true
+    return false
 
 func _draw_animal(p: Vector2, animal: Dictionary) -> void:
     var is_deer := String(animal["species"]) == "deer"
