@@ -60,6 +60,7 @@ func _process(delta: float) -> void:
         hunger = maxf(0.0, hunger - 0.025)
         thirst = maxf(0.0, thirst - 0.04)
         survival_tick = 0.0
+        queue_redraw()
 
     if message_time > 0.0:
         message_time -= delta
