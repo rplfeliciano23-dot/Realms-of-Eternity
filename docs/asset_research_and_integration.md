@@ -75,6 +75,14 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - Os pacotes externos ainda não foram copiados para `assets/`: isso é intencional. Primeiro precisamos inspecionar os arquivos reais, selecionar apenas os sprites coerentes com o estilo e preservar os arquivos de licença. Não declarar arte externa integrada antes dessa etapa.
 - Não substituir os arquivos 3D legados nem alterar a branch principal sem revisão.
 
+## Fauna ambiente — primeira implementação
+
+- O mundo ativo agora instancia logicamente um cervo e dois coelhos.
+- Os animais vagam com pequenas mudanças de direção, respeitam os limites jogáveis e fogem quando o jogador entra no raio de aproximação.
+- A renderização dos animais participa da ordenação por coordenada Y junto aos demais elementos.
+- Os modelos atuais são formas desenhadas por código para validar comportamento e escala; ainda não são sprites externos nem animações de caminhada.
+- A fauna ainda não possui coleta, caça, dano, sons ou persistência no salvamento.
+
 ## Próximas integrações recomendadas
 
 1. Baixar e inspecionar Foliage Pack, Foliage Sprites e Animal Pack Remastered.
