@@ -5,6 +5,9 @@ extends Node2D
 # Sprites CC0 serao integrados em uma etapa propria.
 
 const WORLD_SIZE := Vector2(960.0, 540.0)
+const VIEW_SIZE := Vector2(960.0, 540.0)
+const WORLD_SEED := 27491
+const CHUNK_LOAD_RADIUS := 2
 const PLAYER_SPEED := 190.0
 const PLAYER_ACCELERATION := 780.0
 const PLAYER_DECELERATION := 980.0
@@ -16,6 +19,10 @@ const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 260.0)
 const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
+var chunk_generator: WorldChunkGenerator = WorldChunkGenerator.new()
+var loaded_chunks: Dictionary = {}
+var last_chunk_center := Vector2i(2147483647, 2147483647)
+var camera_offset := Vector2.ZERO
 var player_position := Vector2(480.0, 255.0)
 var player_velocity := Vector2.ZERO
 var player_facing := Vector2.DOWN
@@ -50,8 +57,10 @@ var animals: Array[Dictionary] = [
 ]
 
 func _ready() -> void:
-    rng.seed = 27491
+    rng.seed = WORLD_SEED
     _load_game()
+    _refresh_loaded_chunks()
+    _update_camera()
     queue_redraw()
 
 func _process(delta: float) -> void:
@@ -72,6 +81,8 @@ func _process(delta: float) -> void:
         player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
 
     _move_player_with_collisions(delta)
+    _refresh_loaded_chunks()
+    _update_camera()
     if player_velocity.length() > 8.0:
         player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
 
@@ -100,14 +111,12 @@ func _process(delta: float) -> void:
 func _move_player_with_collisions(delta: float) -> void:
     # Resolve X e Y separadamente para permitir deslizar pelas bordas.
     var next_x := player_position + Vector2(player_velocity.x * delta, 0.0)
-    next_x.x = clampf(next_x.x, 28.0, WORLD_SIZE.x - 28.0)
     if not _is_position_blocked(next_x):
         player_position.x = next_x.x
     else:
         player_velocity.x = 0.0
 
     var next_y := player_position + Vector2(0.0, player_velocity.y * delta)
-    next_y.y = clampf(next_y.y, 70.0, WORLD_SIZE.y - 25.0)
     if not _is_position_blocked(next_y):
         player_position.y = next_y.y
     else:
@@ -116,25 +125,21 @@ func _move_player_with_collisions(delta: float) -> void:
 
 func _is_position_blocked(candidate: Vector2) -> bool:
     const PLAYER_RADIUS := 13.0
-    var obstacles: Array[Dictionary] = []
-
-    # Troncos fixos e arbustos do cenário.
-    for p in [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]:
-        obstacles.append({"position": p, "radius": 19.0})
-    for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
-        obstacles.append({"position": p, "radius": 17.0})
-
-    # Recursos continuam sólidos enquanto ainda existem no mundo.
+    for chunk in loaded_chunks.values():
+        for p in chunk["trees"]:
+            if candidate.distance_to(p) < PLAYER_RADIUS + 19.0:
+                return true
+        for p in chunk["rocks"]:
+            if candidate.distance_to(p) < PLAYER_RADIUS + 20.0:
+                return true
+        for p in chunk["bushes"]:
+            if candidate.distance_to(p) < PLAYER_RADIUS + 17.0:
+                return true
     for p in harvest_trees:
-        obstacles.append({"position": p, "radius": 19.0})
-    obstacles.append({"position": Vector2(675,255), "radius": 20.0})
+        if candidate.distance_to(p) < PLAYER_RADIUS + 19.0:
+            return true
     for p in harvest_rocks:
-        obstacles.append({"position": p, "radius": 20.0})
-
-    for obstacle in obstacles:
-        var obstacle_position: Vector2 = obstacle["position"]
-        var combined_radius := PLAYER_RADIUS + float(obstacle["radius"])
-        if candidate.distance_squared_to(obstacle_position) < combined_radius * combined_radius:
+        if candidate.distance_to(p) < PLAYER_RADIUS + 20.0:
             return true
     return false
 
@@ -297,36 +302,66 @@ func _show_message(value: String) -> void:
     queue_redraw()
 
 func _draw() -> void:
-    # Reiniciar a semente evita que a vegetacao pisque a cada redesenho.
-    rng.seed = 27491
-    draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#668f55"))
-    for i in range(420):
-        var p := Vector2(rng.randf_range(0, 960), rng.randf_range(0, 540))
-        var grass_color := Color("#759d61")
-        var shade := rng.randi_range(0, 2)
-        if shade == 1:
-            grass_color = Color("#5d854d")
-        elif shade == 2:
-            grass_color = Color("#83a96a")
-        draw_line(p, p + Vector2(rng.randf_range(-2, 2), rng.randf_range(2, 6)), grass_color, 2.0)
-
-    var path_points := PackedVector2Array([
-        Vector2(-20, 390), Vector2(170, 355), Vector2(330, 390),
-        Vector2(500, 350), Vector2(690, 375), Vector2(980, 315)
-    ])
-    for i in range(path_points.size() - 1):
-        draw_line(path_points[i], path_points[i + 1], Color("#a98255"), 76.0, true)
-        draw_line(path_points[i], path_points[i + 1], Color("#c19a69"), 62.0, true)
-    for i in range(90):
-        var p := Vector2(rng.randf_range(0, 960), rng.randf_range(320, 430))
-        draw_circle(p, rng.randf_range(1.0, 2.5), Color("#8f704f"))
-
-    _draw_ground_details()
-    _draw_water_feature()
-    _draw_night_overlay()
+    draw_set_transform(-camera_offset, 0.0, Vector2.ONE)
+    _draw_world_chunks()
     _draw_sorted_world_objects()
+    _draw_night_overlay()
+    draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     _draw_touch_controls()
     _draw_hud()
+
+
+func _update_camera() -> void:
+    camera_offset = player_position - VIEW_SIZE * 0.5
+
+
+func _refresh_loaded_chunks() -> void:
+    var center := Vector2i(floori(player_position.x / WorldChunkGenerator.CHUNK_SIZE), floori(player_position.y / WorldChunkGenerator.CHUNK_SIZE))
+    if center == last_chunk_center:
+        return
+    last_chunk_center = center
+    var required: Dictionary = {}
+    for y in range(center.y - CHUNK_LOAD_RADIUS, center.y + CHUNK_LOAD_RADIUS + 1):
+        for x in range(center.x - CHUNK_LOAD_RADIUS, center.x + CHUNK_LOAD_RADIUS + 1):
+            var coord := Vector2i(x, y)
+            required[coord] = true
+            if not loaded_chunks.has(coord):
+                loaded_chunks[coord] = chunk_generator.generate_chunk(x, y, WORLD_SEED)
+    for coord in loaded_chunks.keys():
+        if not required.has(coord):
+            loaded_chunks.erase(coord)
+
+
+func _draw_world_chunks() -> void:
+    for chunk in loaded_chunks.values():
+        var origin: Vector2 = chunk["origin"]
+        var biome := String(chunk["biome"])
+        var ground := Color("#668f55")
+        match biome:
+            "plains": ground = Color("#8cae62")
+            "desert": ground = Color("#c6a66a")
+            "snow": ground = Color("#c4d0cf")
+            "swamp": ground = Color("#536f50")
+        draw_rect(Rect2(origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE)), ground)
+        var local_rng := RandomNumberGenerator.new()
+        var coord: Vector2i = chunk["coord"]
+        local_rng.seed = int(hash(coord) ^ WORLD_SEED)
+        for i in range(105):
+            var p := origin + Vector2(local_rng.randf_range(8.0, WorldChunkGenerator.CHUNK_SIZE - 8.0), local_rng.randf_range(8.0, WorldChunkGenerator.CHUNK_SIZE - 8.0))
+            var detail := Color("#759d61")
+            if biome == "desert":
+                detail = Color("#d9bd82") if i % 2 == 0 else Color("#a98b59")
+            elif biome == "snow":
+                detail = Color("#e3e9e5")
+            elif biome == "swamp":
+                detail = Color("#78906a")
+            elif i % 3 == 0:
+                detail = Color("#527b48")
+            draw_line(p, p + Vector2(local_rng.randf_range(-2.0, 2.0), local_rng.randf_range(2.0, 6.0)), detail, 2.0)
+        for pond in chunk["ponds"]:
+            draw_circle(pond, 54.0, Color("#426f78"))
+            draw_circle(pond, 46.0, Color("#57909a"))
+            draw_arc(pond, 36.0, PI, TAU, 24, Color("#8db7b0"), 3.0)
 
 func _draw_ground_details() -> void:
     # Pequenas manchas de vegetacao quebram a repeticao do chao sem pesar no Android.
@@ -348,18 +383,16 @@ func _draw_ground_details() -> void:
         draw_circle(p, 2.0, Color("#e9bd55"))
 
 func _draw_sorted_world_objects() -> void:
-    # Ordena troncos, pedras, arbustos, fogueiras e jogador pela coordenada Y.
-    # Isso faz objetos parecerem passar a frente ou atras do personagem.
     var objects: Array[Dictionary] = []
-    var fixed_bushes := [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]
-    var fixed_trees := [Vector2(65,70), Vector2(360,166), Vector2(905,475), Vector2(45,270), Vector2(300,485)]
-    for p in fixed_bushes:
-        objects.append({"kind": "bush", "position": p})
-    for p in fixed_trees:
-        objects.append({"kind": "tree", "position": p})
+    for chunk in loaded_chunks.values():
+        for p in chunk["bushes"]:
+            objects.append({"kind": "bush", "position": p})
+        for p in chunk["trees"]:
+            objects.append({"kind": "tree", "position": p})
+        for p in chunk["rocks"]:
+            objects.append({"kind": "rock", "position": p})
     for p in harvest_trees:
         objects.append({"kind": "tree", "position": p})
-    objects.append({"kind": "rock", "position": Vector2(675,255)})
     for p in harvest_rocks:
         objects.append({"kind": "rock", "position": p})
     for p in campfires:
@@ -516,15 +549,7 @@ func _update_animals(delta: float) -> bool:
         else:
             pos = next_position
 
-        if pos.x < 38.0 or pos.x > WORLD_SIZE.x - 38.0:
-            direction.x = -direction.x
-            velocity.x *= 0.35
-        if pos.y < 98.0 or pos.y > WORLD_SIZE.y - 38.0:
-            direction.y = -direction.y
-            velocity.y *= 0.35
-
-        pos.x = clampf(pos.x, 38.0, WORLD_SIZE.x - 38.0)
-        pos.y = clampf(pos.y, 98.0, WORLD_SIZE.y - 38.0)
+        # Sem bordas globais: a fauna pode atravessar regioes e biomas.
         animal["position"] = pos
         animal["direction"] = direction
         animal["velocity"] = velocity
