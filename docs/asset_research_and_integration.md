@@ -147,3 +147,15 @@ Foi criado `scripts/world_chunk_generator.gd`, um gerador determinístico de reg
 - O streaming ocorre quando o jogador cruza para outra coordenada de chunk. A grade carregada tem raio de dois chunks.
 - Limitação atual: recursos gerados ainda não têm estado de coleta persistente por chunk; os recursos iniciais e o salvamento legado continuam existindo. A fauna inicial ainda precisa de spawn/população por bioma e persistência.
 - Não foi possível confirmar execução no Godot nesta alteração; testar a cena no editor e no Android antes de considerar o streaming validado.
+
+
+## Persistência de recursos dos chunks — etapa de exploração
+
+- A ação de coleta agora procura árvores e pedras também nas regiões procedurais carregadas.
+- Ao coletar um recurso procedural, a posição global é registrada em `harvested_chunk_positions`.
+- O registro é gravado no save JSON junto aos dados antigos, sem remover a compatibilidade dos campos já existentes.
+- Quando um chunk é gerado novamente, o sistema remove dele os recursos cujas posições já foram coletadas.
+- Recursos coletados não reaparecem apenas porque o jogador saiu da região e voltou.
+- A coleta procedural concede 3 madeiras por árvore e 2 pedras por rocha, mantendo a regra do protótipo.
+- Limitação: a lista de posições coletadas cresce conforme o jogador explora e ainda não usa compactação por chunk. Arbustos, lagoas, fauna e construções em chunks ainda não têm persistência completa.
+- A alteração foi gravada no branch de desenvolvimento; não há confirmação de execução no Godot nesta revisão.
