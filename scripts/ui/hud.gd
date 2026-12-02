@@ -33,8 +33,8 @@ func _input(event: InputEvent) -> void:
         if event.index == joystick_id:
             _update_joystick(event.position, screen_size)
         elif event.index == look_touch_id and player:
-            var delta := event.position - last_look_position
-            player.rotate_camera(delta.x, delta.y)
+            var drag_delta: Vector2 = event.position - last_look_position
+            player.rotate_camera(drag_delta.x, drag_delta.y)
             last_look_position = event.position
     elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT) and player:
         player.rotate_camera(event.relative.x, event.relative.y)
