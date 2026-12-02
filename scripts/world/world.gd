@@ -4,6 +4,7 @@ const PLAYER_SCRIPT = preload("res://scripts/player/player_controller.gd")
 const HUD_SCRIPT = preload("res://scripts/ui/hud.gd")
 
 func _ready() -> void:
+    print("[WILD FRONTIER 3D] Inicializando mundo...")
     randomize()
     _create_environment()
     _create_ground()
@@ -20,8 +21,9 @@ func _ready() -> void:
     hud.name = "HUD"
     hud.set_script(HUD_SCRIPT)
     add_child(hud)
-    player.hud = hud
-    hud.player = player
+    player.set("hud", hud)
+    hud.set("player", player)
+    print("[WILD FRONTIER 3D] Mundo, personagem e HUD criados.")
 
 func _create_environment() -> void:
     var world_env := WorldEnvironment.new()
