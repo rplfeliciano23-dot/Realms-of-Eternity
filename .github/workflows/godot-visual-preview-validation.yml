@@ -25,5 +25,8 @@ jobs:
       - name: Import project and parse scripts
         run: godot --headless --editor --path . --quit
 
+      - name: Launch main playable game scene
+        run: godot --headless --path . res://scenes/main.tscn --quit-after 3
+
       - name: Launch hand-painted prop preview
         run: godot --headless --path . res://scenes/visuals/handpainted_prop_preview.tscn --quit-after 3
