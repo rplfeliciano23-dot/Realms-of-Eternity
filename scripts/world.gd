@@ -213,9 +213,9 @@ func _collect_nearest() -> void:
             target_position = harvest_trees[i]
             target_index = i
     for i in range(harvest_rocks.size()):
-        var distance := player_position.distance_to(harvest_rocks[i])
-        if distance < nearest_distance:
-            nearest_distance = distance
+        var legacy_rock_distance := player_position.distance_to(harvest_rocks[i])
+        if legacy_rock_distance < nearest_distance:
+            nearest_distance = legacy_rock_distance
             target_kind = "legacy_rock"
             target_position = harvest_rocks[i]
             target_index = i
@@ -224,21 +224,21 @@ func _collect_nearest() -> void:
     for coord in loaded_chunks.keys():
         var chunk: Dictionary = loaded_chunks[coord]
         for i in range(chunk["trees"].size()):
-            var p: Vector2 = chunk["trees"][i]
-            var distance := player_position.distance_to(p)
-            if distance < nearest_distance:
-                nearest_distance = distance
+            var tree_position: Vector2 = chunk["trees"][i]
+            var tree_distance := player_position.distance_to(tree_position)
+            if tree_distance < nearest_distance:
+                nearest_distance = tree_distance
                 target_kind = "chunk_tree"
-                target_position = p
+                target_position = tree_position
                 target_index = i
                 target_chunk = coord
         for i in range(chunk["rocks"].size()):
-            var p: Vector2 = chunk["rocks"][i]
-            var distance := player_position.distance_to(p)
-            if distance < nearest_distance:
-                nearest_distance = distance
+            var rock_position: Vector2 = chunk["rocks"][i]
+            var rock_distance := player_position.distance_to(rock_position)
+            if rock_distance < nearest_distance:
+                nearest_distance = rock_distance
                 target_kind = "chunk_rock"
-                target_position = p
+                target_position = rock_position
                 target_index = i
                 target_chunk = coord
 
