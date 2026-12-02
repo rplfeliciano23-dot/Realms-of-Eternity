@@ -66,10 +66,8 @@ func _process(delta: float) -> void:
     var target_velocity := movement * PLAYER_SPEED
     if movement.length() > 0.08:
         player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * delta)
-        if absf(movement.x) > absf(movement.y):
-            player_facing = Vector2.RIGHT if movement.x > 0.0 else Vector2.LEFT
-        else:
-            player_facing = Vector2.DOWN if movement.y > 0.0 else Vector2.UP
+        # Preserva a direcao diagonal para a animacao, sem alterar a velocidade.
+        player_facing = movement.normalized()
     else:
         player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
 
