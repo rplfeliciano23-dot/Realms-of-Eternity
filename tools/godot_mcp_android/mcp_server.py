@@ -11,7 +11,7 @@ import os
 import socket
 from typing import Any
 
-from mcp.server import MCPServer
+from mcp.server.fastmcp import FastMCP
 
 GODOT_HOST = "127.0.0.1"
 GODOT_PORT = 18765
@@ -20,7 +20,7 @@ MCP_PORT = 3001
 MAX_RESPONSE_BYTES = 400_000
 ALLOWED_EXTENSIONS = {"gd", "tscn", "tres", "cfg", "json", "md", "godot"}
 
-mcp = MCPServer("Godot Android Bridge")
+mcp = FastMCP("Godot Android Bridge", host=MCP_HOST, port=MCP_PORT, stateless_http=True, json_response=True)
 
 
 def _godot_call(method: str, **params: Any) -> dict[str, Any]:
@@ -95,10 +95,4 @@ def godot_read_file(path: str) -> str:
 
 
 if __name__ == "__main__":
-    mcp.run(
-        transport="streamable-http",
-        host=MCP_HOST,
-        port=MCP_PORT,
-        stateless_http=True,
-        json_response=True,
-    )
+    mcp.run(transport="streamable-http")
