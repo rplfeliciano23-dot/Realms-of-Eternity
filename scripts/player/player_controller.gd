@@ -1,5 +1,9 @@
 extends CharacterBody3D
 
+const STATS_SCRIPT = preload("res://addons/survival_core/survival_stats.gd")
+const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
+const RECIPE_BOOK_SCRIPT = preload("res://addons/survival_core/recipe_book.gd")
+
 @export var move_speed: float = 5.2
 @export var acceleration: float = 16.0
 @export var jump_velocity: float = 5.0
@@ -7,10 +11,9 @@ extends CharacterBody3D
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var hud: Node
-var inventory := {"Wood": 0, "Stone": 0}
-var hunger := 100.0
-var thirst := 100.0
-var health := 100.0
+var inventory_system: RefCounted
+var recipe_book: RefCounted
+var survival_stats: Node
 var camera_yaw := 0.0
 var camera_pitch := -0.18
 
@@ -18,6 +21,12 @@ var camera_pivot: Node3D
 
 func _ready() -> void:
     add_to_group("player")
+    survival_stats = STATS_SCRIPT.new()
+    survival_stats.name = "SurvivalStats"
+    add_child(survival_stats)
+    inventory_system = INVENTORY_SCRIPT.new(24, 50)
+    recipe_book = RECIPE_BOOK_SCRIPT.new()
+    recipe_book.add_recipe(&"campfire", {&"wood": 5, &"stone": 3})
     var collision := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = 0.38
@@ -53,14 +62,15 @@ func _ready() -> void:
     camera_pivot.position = Vector3(0, 1.55, 0)
     add_child(camera_pivot)
 
-    var arm := SpringArm3D.new()
-    arm.spring_length = 4.2
-    camera_pivot.add_child(arm)
-
     var camera := Camera3D.new()
-    camera.current = true
+    camera.name = "ThirdPersonCamera"
+    camera.position = Vector3(0, 1.1, 5.8)
     camera.fov = 72.0
-    arm.add_child(camera)
+    camera.near = 0.05
+    camera.far = 250.0
+    camera_pivot.add_child(camera)
+    camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+    camera.make_current()
     camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0)
 
 func _physics_process(delta: float) -> void:
@@ -92,12 +102,8 @@ func _physics_process(delta: float) -> void:
         velocity.y = jump_velocity
 
     move_and_slide()
-    hunger = maxf(0.0, hunger - delta * 0.12)
-    thirst = maxf(0.0, thirst - delta * 0.20)
-    if hunger <= 0.0 or thirst <= 0.0:
-        health = maxf(0.0, health - delta)
-    if hud and hud.has_method("update_status"):
-        hud.update_status(health, hunger, thirst, inventory)
+    if hud and hud.has_method("update_status") and survival_stats:
+        hud.update_status(survival_stats.health, survival_stats.hunger, survival_stats.thirst, _inventory_for_hud())
 
 func rotate_camera(delta_x: float, delta_y: float) -> void:
     camera_yaw -= delta_x * mouse_sensitivity
@@ -116,7 +122,14 @@ func interact() -> void:
             nearest = item
     if nearest:
         var kind := str(nearest.get_meta("resource_type", "Wood"))
-        inventory[kind] = int(inventory.get(kind, 0)) + 1
+        var item_id: StringName = &"wood" if kind == "Wood" else &"stone"
+        inventory_system.add(item_id, 1)
         nearest.queue_free()
         if hud and hud.has_method("show_message"):
             hud.show_message("+1 " + kind)
+
+func _inventory_for_hud() -> Dictionary:
+    return {
+        "Wood": inventory_system.count(&"wood"),
+        "Stone": inventory_system.count(&"stone")
+    }
