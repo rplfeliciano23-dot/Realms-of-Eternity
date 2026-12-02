@@ -70,6 +70,8 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - O inventário básico da versão 8 já está no script ativo do branch e usa os contadores reais de madeira e pedra.
 - O ciclo dia/noite, fome, sede, coleta, crafting de fogueira e salvamento já existem no protótipo.
 - Esta pesquisa foi incorporada ao repositório como guia de seleção e integração.
+- A etapa visual seguinte adicionou manchas de vegetação e pequenos grupos de flores ao chão, além de ordenar árvores, arbustos, pedras, fogueiras e jogador pela coordenada Y para criar sobreposição de profundidade.
+- A ordenação Y está implementada no desenho do mundo; ainda não substitui uma arquitetura futura de cenas individuais com Y-sort nativo.
 - Os pacotes externos ainda não foram copiados para `assets/`: isso é intencional. Primeiro precisamos inspecionar os arquivos reais, selecionar apenas os sprites coerentes com o estilo e preservar os arquivos de licença. Não declarar arte externa integrada antes dessa etapa.
 - Não substituir os arquivos 3D legados nem alterar a branch principal sem revisão.
 
