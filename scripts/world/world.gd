@@ -140,7 +140,7 @@ func _create_day_night_clock() -> void:
     if environment_node == null or sun_node == null:
         return
     clock.process_mode = Node.PROCESS_MODE_PAUSABLE
-    clock.set_meta("sun", sun_node.get_path())
-    clock.set_meta("environment", environment_node.get_path())
-    clock.set_process(true)
-    clock.set_script(load("res://scripts/world/day_night_driver.gd"))
+    var driver: Node = Node.new()
+    driver.name = "DayNightDriver"
+    driver.set_script(load("res://scripts/world/day_night_driver.gd"))
+    add_child(driver)
