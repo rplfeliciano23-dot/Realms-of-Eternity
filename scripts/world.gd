@@ -479,16 +479,30 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
         draw_line(p + Vector2(15, -15), p + Vector2(17, -27), Color("#a9784d"), 3.0, true)
 
 func _draw_player(p: Vector2) -> void:
-    # Passos alternados, leve balanco do corpo e orientacao para o ultimo comando.
+    # Personagem com leitura direcional em quatro lados e oito diagonais.
     var moving := player_velocity.length() > 8.0
     var gait := sin(player_walk_phase) if moving else 0.0
     var bob := absf(gait) * 2.2
-    p.y -= bob
+    var facing := player_facing.normalized()
+    var is_back := facing.y < -0.35
+    var is_front := facing.y > 0.35
+    var is_side := absf(facing.x) > 0.35
+    var side_sign := signf(facing.x) if is_side else 1.0
     var leg_swing := gait * 5.0
-    var side_offset := player_facing.x * 2.0
+    var arm_swing := gait * 3.5
+    p.y -= bob
+
     paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
-    draw_line(p + Vector2(-7 + side_offset, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
-    draw_line(p + Vector2(7 + side_offset, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
+
+    # Pernas e botas: o balanço acompanha a velocidade real.
+    draw_line(p + Vector2(-7, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
+    draw_line(p + Vector2(7, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
+
+    # Braços acompanham os passos, com deslocamento lateral ao olhar de perfil.
+    var arm_offset := Vector2(side_sign * 2.0, 0.0) if is_side else Vector2.ZERO
+    draw_line(p + Vector2(-12, -4) + arm_offset, p + Vector2(-17 + arm_swing, 5), Color("#b88763"), 5.0, true)
+    draw_line(p + Vector2(12, -4) + arm_offset, p + Vector2(16 - arm_swing, 4), Color("#b88763"), 5.0, true)
+
     draw_colored_polygon(PackedVector2Array([
         p + Vector2(-14, -5), p + Vector2(-10, -17), p + Vector2(0, -21),
         p + Vector2(12, -14), p + Vector2(15, 6), p + Vector2(7, 14),
@@ -499,16 +513,36 @@ func _draw_player(p: Vector2) -> void:
         p + Vector2(9, -12), p + Vector2(9, 5), p + Vector2(2, 10),
         p + Vector2(-8, 7)
     ]), Color("#477da0"))
-    draw_line(p + Vector2(-12 + side_offset, -4), p + Vector2(-17 + leg_swing * 0.5, 5), Color("#b88763"), 5.0, true)
-    draw_line(p + Vector2(12 + side_offset, -4), p + Vector2(16 - leg_swing * 0.5, 4), Color("#b88763"), 5.0, true)
+
     draw_circle(p + Vector2(0, -27), 10, Color("#a96f4b"))
     draw_circle(p + Vector2(0, -29), 9, Color("#d5a17b"))
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
-        p + Vector2(12, -35), p + Vector2(7, -33), p + Vector2(-3, -36)
-    ]), Color("#49372c"))
-    draw_circle(p + Vector2(-3, -29), 1.3, Color("#30251f"))
-    draw_circle(p + Vector2(3, -29), 1.3, Color("#30251f"))
+
+    if is_back:
+        # Costas: cabelo e gola substituem os olhos da vista frontal.
+        draw_colored_polygon(PackedVector2Array([
+            p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
+            p + Vector2(12, -35), p + Vector2(7, -28), p + Vector2(-5, -27)
+        ]), Color("#49372c"))
+        draw_line(p + Vector2(-7, -20), p + Vector2(7, -20), Color("#a96f4b"), 2.0, true)
+    elif is_side:
+        # Perfil: um olho e nariz apontam para o lado escolhido.
+        draw_colored_polygon(PackedVector2Array([
+            p + Vector2(-8, -37), p + Vector2(-3, -42), p + Vector2(8, -39),
+            p + Vector2(10, -32), p + Vector2(4, -30), p + Vector2(-7, -31)
+        ]), Color("#49372c"))
+        draw_circle(p + Vector2(side_sign * 4.0, -29), 1.4, Color("#30251f"))
+        draw_circle(p + Vector2(side_sign * 9.0, -26), 1.5, Color("#d5a17b"))
+    else:
+        # Frente: rosto legível quando olha para baixo ou nas diagonais frontais.
+        draw_colored_polygon(PackedVector2Array([
+            p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
+            p + Vector2(12, -35), p + Vector2(7, -33), p + Vector2(-3, -36)
+        ]), Color("#49372c"))
+        if is_front:
+            draw_circle(p + Vector2(-3, -29), 1.3, Color("#30251f"))
+            draw_circle(p + Vector2(3, -29), 1.3, Color("#30251f"))
+        else:
+            draw_circle(p + Vector2(-3, -29), 1.1, Color("#30251f"))
 
 func _draw_touch_controls() -> void:
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
