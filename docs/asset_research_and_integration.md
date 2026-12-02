@@ -83,6 +83,14 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - Os modelos atuais são formas desenhadas por código para validar comportamento e escala; ainda não são sprites externos nem animações de caminhada.
 - A fauna ainda não possui coleta, caça, dano, sons ou persistência no salvamento.
 
+## Movimentação dos personagens — primeira melhoria
+
+- O jogador agora acelera gradualmente até a velocidade máxima e desacelera ao soltar o controle, em vez de iniciar/parar instantaneamente.
+- A direção predominante do comando atualiza a orientação lógica do personagem.
+- O desenho do jogador recebe balanço vertical e passos alternados enquanto se move.
+- Cervo e coelhos recebem uma oscilação leve e alternância das pernas sincronizadas com o deslocamento.
+- A implementação ainda usa desenhos procedurais; animações por spritesheet e ciclos completos por direção ficam para a integração de arte.
+
 ## Próximas integrações recomendadas
 
 1. Baixar e inspecionar Foliage Pack, Foliage Sprites e Animal Pack Remastered.
