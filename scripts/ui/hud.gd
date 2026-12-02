@@ -101,11 +101,11 @@ func _build_ui() -> void:
 
     update_status(100, 100, 100, {"Wood": 0, "Stone": 0})
 
-func _make_button(parent: Control, caption: String, offset: Vector2, button_size: Vector2) -> Button:
+func _make_button(parent: Control, caption: String, button_position: Vector2, button_size: Vector2) -> Button:
     var button := Button.new()
     button.text = caption
     button.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT)
-    button.position = offset
+    button.position = button_position
     button.size = button_size
     button.add_theme_font_size_override("font_size", 15)
     button.add_theme_color_override("font_color", Color.WHITE)
