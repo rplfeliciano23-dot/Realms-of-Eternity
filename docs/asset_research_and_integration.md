@@ -159,3 +159,15 @@ Foi criado `scripts/world_chunk_generator.gd`, um gerador determinístico de reg
 - A coleta procedural concede 3 madeiras por árvore e 2 pedras por rocha, mantendo a regra do protótipo.
 - Limitação: a lista de posições coletadas cresce conforme o jogador explora e ainda não usa compactação por chunk. Arbustos, lagoas, fauna e construções em chunks ainda não têm persistência completa.
 - A alteração foi gravada no branch de desenvolvimento; não há confirmação de execução no Godot nesta revisão.
+
+
+## Otimização de desempenho para Android — etapa inicial
+
+- Reduzida a área de chunks carregados de 5 × 5 para 3 × 3, mantendo uma margem ao redor da câmera.
+- A renderização agora ignora chunks inteiros fora da área visível da câmera.
+- Objetos de regiões fora da tela deixam de entrar na lista de ordenação Y.
+- Detalhes de chão são gerados uma vez por chunk e guardados nos dados, em vez de criar um gerador aleatório e calcular 105 pontos a cada redesenho.
+- A densidade de detalhes do solo foi reduzida para 42 pontos por chunk visível.
+- As verificações de colisão do jogador e dos animais agora consultam apenas chunks próximos da posição testada.
+- A atualização da fauna foi limitada a intervalos de 0,08 s (12,5 atualizações por segundo), reduzindo trabalho de IA e redesenho sem alterar a velocidade de deslocamento do jogador.
+- Esta é uma otimização inicial baseada nos gargalos encontrados no código. Ainda é necessário medir FPS e tempo de quadro no dispositivo para calibrar os valores.
