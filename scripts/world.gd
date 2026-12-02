@@ -6,6 +6,8 @@ extends Node2D
 
 const WORLD_SIZE := Vector2(960.0, 540.0)
 const PLAYER_SPEED := 190.0
+const PLAYER_ACCELERATION := 780.0
+const PLAYER_DECELERATION := 980.0
 const JOY_CENTER := Vector2(105.0, 425.0)
 const JOY_RADIUS := 62.0
 const COLLECT_CENTER := Vector2(850.0, 425.0)
@@ -15,6 +17,9 @@ const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
 var player_position := Vector2(480.0, 255.0)
+var player_velocity := Vector2.ZERO
+var player_facing := Vector2.DOWN
+var player_walk_phase := 0.0
 var joystick_vector := Vector2.ZERO
 var joystick_finger := -1
 var joystick_active := false
@@ -57,9 +62,22 @@ func _process(delta: float) -> void:
     if movement.length() > 1.0:
         movement = movement.normalized()
 
-    player_position += movement * PLAYER_SPEED * delta
+    # Aceleracao e desaceleracao graduais deixam o controle menos seco.
+    var target_velocity := movement * PLAYER_SPEED
+    if movement.length() > 0.08:
+        player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * delta)
+        if absf(movement.x) > absf(movement.y):
+            player_facing = Vector2.RIGHT if movement.x > 0.0 else Vector2.LEFT
+        else:
+            player_facing = Vector2.DOWN if movement.y > 0.0 else Vector2.UP
+    else:
+        player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
+
+    player_position += player_velocity * delta
     player_position.x = clampf(player_position.x, 28.0, WORLD_SIZE.x - 28.0)
     player_position.y = clampf(player_position.y, 70.0, WORLD_SIZE.y - 25.0)
+    if player_velocity.length() > 8.0:
+        player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
 
     day_clock += delta / 720.0
     if day_clock >= 1.0:
@@ -79,7 +97,7 @@ func _process(delta: float) -> void:
             message = ""
 
     var fauna_moved := _update_animals(delta)
-    if movement.length() > 0.01 or message_time > 0.0 or fauna_moved:
+    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved:
         queue_redraw()
 
 func _input(event: InputEvent) -> void:
@@ -423,6 +441,7 @@ func _update_animals(delta: float) -> bool:
         var speed := float(animal["speed"])
         if distance_to_player < 125.0:
             speed *= 2.25
+        animal["walk_phase"] = float(animal.get("walk_phase", 0.0)) + delta * (speed / 9.0)
         pos += direction * speed * delta
         if pos.x < 35.0 or pos.x > WORLD_SIZE.x - 35.0:
             direction.x *= -1.0
@@ -439,12 +458,15 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
     var is_deer := String(animal["species"]) == "deer"
     var scale := 1.0 if is_deer else 0.72
     var fur := Color("#a9784d") if is_deer else Color("#b88c61")
+    var gait := sin(float(animal.get("walk_phase", 0.0)))
+    var bob := absf(gait) * (2.0 if is_deer else 1.5)
+    p.y -= bob
     var shadow_size := Vector2(34.0, 12.0) if is_deer else Vector2(23.0, 9.0)
     paint_oval(Rect2(p + Vector2(-shadow_size.x * 0.5, 7), shadow_size), Color(0.03, 0.05, 0.03, 0.25))
     # Corpo e pernas em silhuetas simples, mantendo leitura em tela pequena.
     paint_oval(Rect2(p + Vector2(-15.0 * scale, -13.0 * scale), Vector2(30.0 * scale, 18.0 * scale)), fur)
-    draw_line(p + Vector2(-8.0 * scale, -1.0 * scale), p + Vector2(-10.0 * scale, 9.0 * scale), Color("#594333"), 2.5 * scale, true)
-    draw_line(p + Vector2(7.0 * scale, -1.0 * scale), p + Vector2(9.0 * scale, 9.0 * scale), Color("#594333"), 2.5 * scale, true)
+    draw_line(p + Vector2(-8.0 * scale, -1.0 * scale), p + Vector2(-10.0 * scale, 9.0 * scale + gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
+    draw_line(p + Vector2(7.0 * scale, -1.0 * scale), p + Vector2(9.0 * scale, 9.0 * scale - gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
     draw_circle(p + Vector2(13.0 * scale, -12.0 * scale), 6.0 * scale, fur)
     draw_circle(p + Vector2(15.0 * scale, -14.0 * scale), 1.2 * scale, Color("#241d18"))
     if is_deer:
@@ -457,10 +479,16 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
         draw_line(p + Vector2(15, -15), p + Vector2(17, -27), Color("#a9784d"), 3.0, true)
 
 func _draw_player(p: Vector2) -> void:
-    # Personagem com volume, roupa em camadas e sombra no chao.
-    paint_oval(Rect2(p + Vector2(-18, 13), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
-    draw_line(p + Vector2(-7, 10), p + Vector2(-10, 19), Color("#44342b"), 5.0, true)
-    draw_line(p + Vector2(7, 10), p + Vector2(10, 19), Color("#44342b"), 5.0, true)
+    # Passos alternados, leve balanco do corpo e orientacao para o ultimo comando.
+    var moving := player_velocity.length() > 8.0
+    var gait := sin(player_walk_phase) if moving else 0.0
+    var bob := absf(gait) * 2.2
+    p.y -= bob
+    var leg_swing := gait * 5.0
+    var side_offset := player_facing.x * 2.0
+    paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
+    draw_line(p + Vector2(-7 + side_offset, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
+    draw_line(p + Vector2(7 + side_offset, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
     draw_colored_polygon(PackedVector2Array([
         p + Vector2(-14, -5), p + Vector2(-10, -17), p + Vector2(0, -21),
         p + Vector2(12, -14), p + Vector2(15, 6), p + Vector2(7, 14),
@@ -471,8 +499,8 @@ func _draw_player(p: Vector2) -> void:
         p + Vector2(9, -12), p + Vector2(9, 5), p + Vector2(2, 10),
         p + Vector2(-8, 7)
     ]), Color("#477da0"))
-    draw_line(p + Vector2(-12, -4), p + Vector2(-17, 5), Color("#b88763"), 5.0, true)
-    draw_line(p + Vector2(12, -4), p + Vector2(16, 4), Color("#b88763"), 5.0, true)
+    draw_line(p + Vector2(-12 + side_offset, -4), p + Vector2(-17 + leg_swing * 0.5, 5), Color("#b88763"), 5.0, true)
+    draw_line(p + Vector2(12 + side_offset, -4), p + Vector2(16 - leg_swing * 0.5, 4), Color("#b88763"), 5.0, true)
     draw_circle(p + Vector2(0, -27), 10, Color("#a96f4b"))
     draw_circle(p + Vector2(0, -29), 9, Color("#d5a17b"))
     draw_colored_polygon(PackedVector2Array([
