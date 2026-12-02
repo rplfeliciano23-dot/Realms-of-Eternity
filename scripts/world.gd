@@ -207,7 +207,7 @@ func _load_game() -> void:
         day_number = maxi(1, int(parsed.get("day_number", 1)))
         harvest_trees = _data_to_vectors(parsed.get("harvest_trees", null), harvest_trees)
         harvest_rocks = _data_to_vectors(parsed.get("harvest_rocks", null), harvest_rocks)
-        campfires = _data_to_vectors(parsed.get("campfires", []), [])
+        campfires = _data_to_vectors(parsed.get("campfires", null), campfires)
 
 func _show_message(value: String) -> void:
     message = value
