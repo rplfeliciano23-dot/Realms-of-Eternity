@@ -45,6 +45,11 @@ func generate_chunk(chunk_x: int, chunk_y: int, world_seed: int) -> Dictionary:
     if rng.randf() < 0.28:
         ponds.append(_random_point(rng, origin, 115.0))
 
+    # Detalhes do solo são gerados uma única vez, não em cada redesenho.
+    var ground_details: Array[Vector2] = []
+    for i in range(42):
+        ground_details.append(_random_point(rng, origin, 8.0))
+
     return {
         "coord": Vector2i(chunk_x, chunk_y),
         "biome": biome,
@@ -52,7 +57,8 @@ func generate_chunk(chunk_x: int, chunk_y: int, world_seed: int) -> Dictionary:
         "trees": trees,
         "rocks": rocks,
         "bushes": bushes,
-        "ponds": ponds
+        "ponds": ponds,
+        "ground_details": ground_details
     }
 
 
