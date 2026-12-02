@@ -254,14 +254,14 @@ func _collect_nearest() -> void:
             harvest_rocks.remove_at(target_index)
             stone += 2
         "chunk_tree":
-            var chunk: Dictionary = loaded_chunks[target_chunk]
-            chunk["trees"].remove_at(target_index)
-            loaded_chunks[target_chunk] = chunk
+            var tree_chunk_data: Dictionary = loaded_chunks[target_chunk]
+            tree_chunk_data["trees"].remove_at(target_index)
+            loaded_chunks[target_chunk] = tree_chunk_data
             wood += 3
         "chunk_rock":
-            var chunk: Dictionary = loaded_chunks[target_chunk]
-            chunk["rocks"].remove_at(target_index)
-            loaded_chunks[target_chunk] = chunk
+            var rock_chunk_data: Dictionary = loaded_chunks[target_chunk]
+            rock_chunk_data["rocks"].remove_at(target_index)
+            loaded_chunks[target_chunk] = rock_chunk_data
             stone += 2
 
     if target_kind.ends_with("tree"):
