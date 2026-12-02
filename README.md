@@ -1,32 +1,35 @@
-# WILD FRONTIER 3D
+# WILD FRONTIER 2D
 
-Jogo survival 3D para Android, desenvolvido com Godot 4.
+Jogo de sobrevivencia 2D para Android, desenvolvido em Godot 4.7.2.
 
-## Direção do projeto
-- Mundo global com diferentes biomas (expansão planejada).
-- Câmera em terceira pessoa.
-- Modo offline como primeira entrega.
-- Arquitetura preparada para multiplayer em etapa posterior.
-- Controles por toque e teclado para testes.
+## Estado da conversao
 
-## Protótipo inicial
-- Cena 3D com terreno, árvores e recursos.
-- Personagem controlável em terceira pessoa.
-- Joystick virtual e controle de câmera por toque.
-- Botões de pulo e coleta.
-- Recursos de madeira e pedra.
-- Indicadores básicos de vida, fome e sede.
-- Inventário em memória.
+O repositorio foi convertido para iniciar pela cena 2D `scenes/main.tscn`, com renderizador Compatibility e orientacao horizontal. Os scripts 3D antigos permanecem no historico e em pastas nao utilizadas pela cena principal; nao sao carregados pelo projeto 2D.
 
-## Abrir o projeto
-1. Instale Godot 4.
-2. Abra o Godot Project Manager.
-3. Importe o arquivo `project.godot`.
-4. Execute a cena principal.
+## Recursos ativos do prototipo
 
-## Controles
-- PC: WASD ou setas, Espaço para pular, botão direito do mouse para girar a câmera.
-- Android: arraste na metade esquerda inferior para mover; arraste na metade direita para olhar; use PULAR e COLETAR.
+- Mundo 2D com vegetacao, trilha, agua, arvores e pedras desenhadas por codigo.
+- Movimento por teclado e joystick touchscreen.
+- Coleta de madeira e pedra por proximidade.
+- Contadores de recursos.
+- Fome, sede e ciclo de dia/noite basicos.
+- Fabricacao inicial de fogueira (consome recursos).
+- Salvamento local de progresso no Android.
+- Controles de salvar, criar e coletar.
 
-## Estado
-Protótipo técnico inicial. Ainda precisa de validação no editor, arte final, animações, persistência de salvamento, construção, crafting, áudio, otimização e testes em aparelhos Android. Não é uma versão pronta para publicação.
+## Abrir
+
+1. Instale Godot 4.7.2 Standard.
+2. Importe este diretorio pelo Godot Project Manager selecionando `project.godot`.
+3. Execute a cena principal.
+
+## Proxima integracao
+
+A arte atual e placeholder procedural. Os sprites, tilesets, animais, animacoes, audio e efeitos serao integrados depois de validar cada pacote, sua licenca e o formato. Consulte `ASSET_SOURCES.md`.
+
+## Compatibilidade
+
+- Godot 4.7.2
+- GDScript
+- Renderer Compatibility / OpenGL ES
+- Android em orientacao horizontal
