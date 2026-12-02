@@ -48,6 +48,7 @@ var harvest_rocks: Array[Vector2] = [
     Vector2(330, 155), Vector2(700, 245), Vector2(440, 95)
 ]
 var campfires: Array[Vector2] = []
+var harvested_chunk_positions: Array[Vector2] = []
 
 # Fauna ambiente: animais vagam pelo mapa e fogem quando o jogador se aproxima.
 var animals: Array[Dictionary] = [
@@ -197,33 +198,92 @@ func _update_joystick(pos: Vector2) -> void:
     queue_redraw()
 
 func _collect_nearest() -> void:
-    var nearest_tree_index := -1
-    var nearest_tree_distance := INF
+    var nearest_distance := INF
+    var target_kind := ""
+    var target_position := Vector2.ZERO
+    var target_index := -1
+    var target_chunk := Vector2i.ZERO
+
+    # Recursos do cenário inicial continuam compatíveis com o protótipo.
     for i in range(harvest_trees.size()):
         var distance := player_position.distance_to(harvest_trees[i])
-        if distance < nearest_tree_distance:
-            nearest_tree_distance = distance
-            nearest_tree_index = i
-
-    var nearest_rock_index := -1
-    var nearest_rock_distance := INF
+        if distance < nearest_distance:
+            nearest_distance = distance
+            target_kind = "legacy_tree"
+            target_position = harvest_trees[i]
+            target_index = i
     for i in range(harvest_rocks.size()):
         var distance := player_position.distance_to(harvest_rocks[i])
-        if distance < nearest_rock_distance:
-            nearest_rock_distance = distance
-            nearest_rock_index = i
+        if distance < nearest_distance:
+            nearest_distance = distance
+            target_kind = "legacy_rock"
+            target_position = harvest_rocks[i]
+            target_index = i
 
-    if nearest_tree_index >= 0 and nearest_tree_distance <= INTERACTION_RANGE and nearest_tree_distance <= nearest_rock_distance:
-        harvest_trees.remove_at(nearest_tree_index)
-        wood += 3
-        _show_message("+3 madeira")
-    elif nearest_rock_index >= 0 and nearest_rock_distance <= INTERACTION_RANGE:
-        harvest_rocks.remove_at(nearest_rock_index)
-        stone += 2
-        _show_message("+2 pedra")
-    else:
+    # Também permite colher árvores e pedras geradas nos chunks procedurais.
+    for coord in loaded_chunks.keys():
+        var chunk: Dictionary = loaded_chunks[coord]
+        for i in range(chunk["trees"].size()):
+            var p: Vector2 = chunk["trees"][i]
+            var distance := player_position.distance_to(p)
+            if distance < nearest_distance:
+                nearest_distance = distance
+                target_kind = "chunk_tree"
+                target_position = p
+                target_index = i
+                target_chunk = coord
+        for i in range(chunk["rocks"].size()):
+            var p: Vector2 = chunk["rocks"][i]
+            var distance := player_position.distance_to(p)
+            if distance < nearest_distance:
+                nearest_distance = distance
+                target_kind = "chunk_rock"
+                target_position = p
+                target_index = i
+                target_chunk = coord
+
+    if nearest_distance > INTERACTION_RANGE or target_kind == "":
         _show_message("Chegue mais perto de um recurso.")
+        return
+
+    match target_kind:
+        "legacy_tree":
+            harvest_trees.remove_at(target_index)
+            wood += 3
+        "legacy_rock":
+            harvest_rocks.remove_at(target_index)
+            stone += 2
+        "chunk_tree":
+            var chunk: Dictionary = loaded_chunks[target_chunk]
+            chunk["trees"].remove_at(target_index)
+            loaded_chunks[target_chunk] = chunk
+            wood += 3
+        "chunk_rock":
+            var chunk: Dictionary = loaded_chunks[target_chunk]
+            chunk["rocks"].remove_at(target_index)
+            loaded_chunks[target_chunk] = chunk
+            stone += 2
+
+    if target_kind.ends_with("tree"):
+        harvested_chunk_positions.append(target_position)
+        _show_message("+3 madeira")
+    else:
+        harvested_chunk_positions.append(target_position)
+        _show_message("+2 pedra")
+    _save_game(false)
     queue_redraw()
+
+
+func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
+    for saved_position in harvested_chunk_positions:
+        var p: Vector2 = saved_position
+        if chunk["trees"].has(p):
+            chunk["trees"].erase(p)
+        if chunk["rocks"].has(p):
+            chunk["rocks"].erase(p)
+        if chunk["bushes"].has(p):
+            chunk["bushes"].erase(p)
+    return chunk
 
 func _craft_campfire() -> void:
     if wood >= 5 and stone >= 3:
@@ -248,7 +308,8 @@ func _save_game(show_feedback: bool = true) -> void:
         "day_number": day_number,
         "harvest_trees": _vectors_to_data(harvest_trees),
         "harvest_rocks": _vectors_to_data(harvest_rocks),
-        "campfires": _vectors_to_data(campfires)
+        "campfires": _vectors_to_data(campfires),
+        "harvested_chunk_positions": _vectors_to_data(harvested_chunk_positions)
     }
     var file := FileAccess.open("user://wild_frontier_2d_save.json", FileAccess.WRITE)
     if file == null:
@@ -295,6 +356,7 @@ func _load_game() -> void:
         harvest_trees = _data_to_vectors(parsed.get("harvest_trees", null), harvest_trees)
         harvest_rocks = _data_to_vectors(parsed.get("harvest_rocks", null), harvest_rocks)
         campfires = _data_to_vectors(parsed.get("campfires", null), campfires)
+        harvested_chunk_positions = _data_to_vectors(parsed.get("harvested_chunk_positions", null), harvested_chunk_positions)
 
 func _show_message(value: String) -> void:
     message = value
@@ -326,7 +388,7 @@ func _refresh_loaded_chunks() -> void:
             var coord := Vector2i(x, y)
             required[coord] = true
             if not loaded_chunks.has(coord):
-                loaded_chunks[coord] = chunk_generator.generate_chunk(x, y, WORLD_SEED)
+                loaded_chunks[coord] = _apply_harvested_to_chunk(chunk_generator.generate_chunk(x, y, WORLD_SEED))
     for coord in loaded_chunks.keys():
         if not required.has(coord):
             loaded_chunks.erase(coord)
