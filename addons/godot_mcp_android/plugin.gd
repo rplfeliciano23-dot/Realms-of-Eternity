@@ -14,6 +14,7 @@ var _token_label: Label
 var _panel: VBoxContainer
 
 func _enter_tree() -> void:
+	set_process(true)
 	_generate_token()
 	_create_panel()
 	var err := _server.listen(PORT, "127.0.0.1")
@@ -30,6 +31,7 @@ func _process(_delta: float) -> void:
 	_process_clients()
 
 func _exit_tree() -> void:
+	set_process(false)
 	for entry in _clients:
 		var peer: StreamPeerTCP = entry["peer"]
 		peer.disconnect_from_host()
