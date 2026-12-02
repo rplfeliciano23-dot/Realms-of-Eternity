@@ -9,6 +9,8 @@ const PLAYER_SPEED := 190.0
 const JOY_CENTER := Vector2(105.0, 425.0)
 const JOY_RADIUS := 62.0
 const COLLECT_CENTER := Vector2(850.0, 425.0)
+const INVENTORY_CENTER := Vector2(850.0, 95.0)
+const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 260.0)
 const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
@@ -25,6 +27,7 @@ var thirst := 100.0
 var survival_tick := 0.0
 var message := ""
 var message_time := 0.0
+var inventory_open := false
 
 var harvest_trees: Array[Vector2] = [
     Vector2(255, 220), Vector2(585, 165), Vector2(900, 75)
@@ -75,7 +78,15 @@ func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch:
         var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
         if event.pressed:
-            if local_pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
+            if inventory_open:
+                if local_pos.distance_to(INVENTORY_CENTER) <= 48.0 or Rect2(620.0, 145.0, 78.0, 52.0).has_point(local_pos) or not INVENTORY_PANEL.has_point(local_pos):
+                    inventory_open = false
+                    queue_redraw()
+                return
+            if local_pos.distance_to(INVENTORY_CENTER) <= 48.0:
+                inventory_open = true
+                queue_redraw()
+            elif local_pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
                 joystick_finger = event.index
                 joystick_active = true
                 _update_joystick(local_pos)
@@ -95,7 +106,14 @@ func _input(event: InputEvent) -> void:
         _update_joystick(local_drag)
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
         var mouse_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        if mouse_pos.distance_to(COLLECT_CENTER) <= 70.0:
+        if inventory_open:
+            if mouse_pos.distance_to(INVENTORY_CENTER) <= 48.0 or Rect2(620.0, 145.0, 78.0, 52.0).has_point(mouse_pos) or not INVENTORY_PANEL.has_point(mouse_pos):
+                inventory_open = false
+                queue_redraw()
+        elif mouse_pos.distance_to(INVENTORY_CENTER) <= 48.0:
+            inventory_open = true
+            queue_redraw()
+        elif mouse_pos.distance_to(COLLECT_CENTER) <= 70.0:
             _collect_nearest()
         elif mouse_pos.distance_to(Vector2(850, 315)) <= 48.0:
             _craft_campfire()
@@ -291,9 +309,37 @@ func _draw_hud() -> void:
     _draw_action_button(Vector2(850, 425), "PEGAR")
     _draw_action_button(Vector2(850, 315), "CRIAR")
     _draw_action_button(Vector2(850, 205), "SALVAR")
+    _draw_inventory_button()
+    if inventory_open:
+        _draw_inventory_panel()
     draw_string(ThemeDB.fallback_font, Vector2(770, 492), "Aproxime-se e toque", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f2ead4"))
     if message != "":
         draw_string(ThemeDB.fallback_font, Vector2(480, 145), message, HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color("#fff4d7"))
+
+func _draw_inventory_button() -> void:
+    var center := INVENTORY_CENTER
+    draw_circle(center, 43, Color(0.12, 0.18, 0.12, 0.88))
+    draw_circle(center, 36, Color("#6f8d58"))
+    draw_arc(center, 43, 0.0, TAU, 48, Color("#f1e8c9"), 3.0)
+    draw_string(ThemeDB.fallback_font, center + Vector2(-27, 5), "BOLSA", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
+
+func _draw_inventory_panel() -> void:
+    draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.015, 0.025, 0.02, 0.62))
+    draw_rect(INVENTORY_PANEL, Color("#29382b"))
+    draw_rect(INVENTORY_PANEL, Color("#d8c69b"), false, 4.0)
+    draw_string(ThemeDB.fallback_font, Vector2(285, 184), "INVENTÁRIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 211), "RECURSOS COLETADOS", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b9c9a5"))
+    draw_rect(Rect2(282, 229, 396, 1), Color("#71836a"))
+    draw_circle(Vector2(310, 270), 13, Color("#9a7048"))
+    draw_string(ThemeDB.fallback_font, Vector2(340, 276), "MADEIRA", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(625, 276), str(wood), HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color("#f2d39b"))
+    draw_circle(Vector2(310, 319), 13, Color("#9aa39a"))
+    draw_string(ThemeDB.fallback_font, Vector2(340, 325), "PEDRA", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(625, 325), str(stone), HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color("#d4ddd0"))
+    draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
+    draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(640, 178), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 370), "Toque fora do painel ou em FECHAR para voltar.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c4cfb8"))
 
 func _draw_action_button(center: Vector2, caption: String) -> void:
     draw_circle(center, 43, Color(0.12, 0.18, 0.12, 0.78))
