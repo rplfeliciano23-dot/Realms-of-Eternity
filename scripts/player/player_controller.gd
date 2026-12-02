@@ -12,9 +12,9 @@ const SAVE_MANAGER_SCRIPT = preload("res://scripts/systems/save_manager.gd")
 
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var hud: Node
-var inventory_system: RefCounted
-var crafting_system: Node
-var survival_stats: Node
+var inventory_system: Variant
+var crafting_system: Variant
+var survival_stats: Variant
 var camera_yaw := 0.0
 var camera_pitch := -0.18
 
@@ -139,7 +139,7 @@ func _inventory_for_hud() -> Dictionary:
 func craft_item(item_id: StringName) -> bool:
     if crafting_system == null or inventory_system == null:
         return false
-    return crafting_system.craft(inventory_system, item_id)
+    return bool(crafting_system.call("craft", inventory_system, item_id))
 
 func save_progress() -> bool:
     if inventory_system == null or survival_stats == null:
