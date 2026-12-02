@@ -301,15 +301,30 @@ func _draw_action_button(center: Vector2, caption: String) -> void:
     draw_string(ThemeDB.fallback_font, center + Vector2(-31, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff4d7"))
 
 func _draw_player(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-17, 15), Vector2(34, 13)), Color(0, 0, 0, 0.25))
-    draw_circle(p + Vector2(-10, 1), 9, Color("#8b5636"))
-    draw_circle(p + Vector2(0, 2), 13, Color("#315f86"))
-    draw_circle(p + Vector2(0, -14), 9, Color("#e9b98d"))
-    draw_arc(p + Vector2(0, -17), 9, PI, TAU, 16, Color("#49372c"), 4.0)
-    draw_circle(p + Vector2(-3, -14), 1.2, Color("#30251f"))
-    draw_circle(p + Vector2(3, -14), 1.2, Color("#30251f"))
-    draw_line(p + Vector2(-6, 11), p + Vector2(-8, 18), Color("#3a302b"), 4.0)
-    draw_line(p + Vector2(6, 11), p + Vector2(8, 18), Color("#3a302b"), 4.0)
+    # Personagem com volume, roupa em camadas e sombra no chao.
+    paint_oval(Rect2(p + Vector2(-18, 13), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
+    draw_line(p + Vector2(-7, 10), p + Vector2(-10, 19), Color("#44342b"), 5.0, true)
+    draw_line(p + Vector2(7, 10), p + Vector2(10, 19), Color("#44342b"), 5.0, true)
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-14, -5), p + Vector2(-10, -17), p + Vector2(0, -21),
+        p + Vector2(12, -14), p + Vector2(15, 6), p + Vector2(7, 14),
+        p + Vector2(-9, 13), p + Vector2(-16, 5)
+    ]), Color("#24445a"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-10, -9), p + Vector2(-6, -17), p + Vector2(1, -18),
+        p + Vector2(9, -12), p + Vector2(9, 5), p + Vector2(2, 10),
+        p + Vector2(-8, 7)
+    ]), Color("#477da0"))
+    draw_line(p + Vector2(-12, -4), p + Vector2(-17, 5), Color("#b88763"), 5.0, true)
+    draw_line(p + Vector2(12, -4), p + Vector2(16, 4), Color("#b88763"), 5.0, true)
+    draw_circle(p + Vector2(0, -27), 10, Color("#a96f4b"))
+    draw_circle(p + Vector2(0, -29), 9, Color("#d5a17b"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
+        p + Vector2(12, -35), p + Vector2(7, -33), p + Vector2(-3, -36)
+    ]), Color("#49372c"))
+    draw_circle(p + Vector2(-3, -29), 1.3, Color("#30251f"))
+    draw_circle(p + Vector2(3, -29), 1.3, Color("#30251f"))
 
 func _draw_touch_controls() -> void:
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
@@ -320,26 +335,79 @@ func _draw_touch_controls() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(185, 438), "TOQUE E ARRASTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2ead4"))
 
 func _draw_tree(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-25, 17), Vector2(55, 20)), Color(0, 0, 0, 0.18))
-    draw_rect(Rect2(p + Vector2(-5, 0), Vector2(12, 29)), Color("#76533a"))
-    draw_circle(p + Vector2(0, -9), 27, Color("#315d3b"))
-    draw_circle(p + Vector2(-13, -15), 19, Color("#47784a"))
-    draw_circle(p + Vector2(13, -18), 18, Color("#56864d"))
-    draw_circle(p + Vector2(-4, -26), 12, Color("#6d9656"))
+    # Sombra projetada e tronco com faces pintadas.
+    paint_oval(Rect2(p + Vector2(-31, 17), Vector2(66, 24)), Color(0.04, 0.08, 0.04, 0.28))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-9, 8), p + Vector2(-7, -34), p + Vector2(7, -36),
+        p + Vector2(12, 10), p + Vector2(4, 16), p + Vector2(-5, 15)
+    ]), Color("#493326"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-6, 7), p + Vector2(-5, -32), p + Vector2(2, -34),
+        p + Vector2(5, 9), p + Vector2(1, 13)
+    ]), Color("#946344"))
+    draw_line(p + Vector2(-2, -25), p + Vector2(-1, 5), Color("#bd8b5e"), 2.0, true)
+    # Copa em camadas irregulares, com contorno escuro e pinceladas claras.
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-39, -28), p + Vector2(-35, -49), p + Vector2(-20, -62),
+        p + Vector2(-17, -80), p + Vector2(2, -91), p + Vector2(22, -80),
+        p + Vector2(39, -61), p + Vector2(37, -39), p + Vector2(23, -24),
+        p + Vector2(-20, -22)
+    ]), Color("#24452e"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-34, -38), p + Vector2(-28, -58), p + Vector2(-13, -69),
+        p + Vector2(-5, -83), p + Vector2(15, -76), p + Vector2(31, -58),
+        p + Vector2(30, -40), p + Vector2(14, -29), p + Vector2(-17, -28)
+    ]), Color("#386b3e"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-24, -49), p + Vector2(-18, -67), p + Vector2(-3, -75),
+        p + Vector2(8, -70), p + Vector2(14, -54), p + Vector2(3, -39),
+        p + Vector2(-16, -39)
+    ]), Color("#56864b"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-3, -72), p + Vector2(8, -85), p + Vector2(23, -72),
+        p + Vector2(22, -55), p + Vector2(8, -49)
+    ]), Color("#709653"))
+    draw_line(p + Vector2(-24, -55), p + Vector2(-14, -63), Color("#9bb86a"), 3.0, true)
+    draw_line(p + Vector2(5, -77), p + Vector2(16, -80), Color("#a8bd72"), 2.5, true)
+    draw_line(p + Vector2(17, -47), p + Vector2(25, -53), Color("#86a85b"), 2.0, true)
 
 func _draw_bush(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-19, 10), Vector2(42, 13)), Color(0, 0, 0, 0.15))
-    draw_circle(p, 15, Color("#3e7042"))
-    draw_circle(p + Vector2(-10, -3), 10, Color("#56884b"))
-    draw_circle(p + Vector2(8, -6), 11, Color("#6b9651"))
+    paint_oval(Rect2(p + Vector2(-25, 9), Vector2(54, 17)), Color(0.04, 0.08, 0.04, 0.22))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-27, 3), p + Vector2(-23, -12), p + Vector2(-11, -21),
+        p + Vector2(3, -23), p + Vector2(22, -13), p + Vector2(28, 2),
+        p + Vector2(16, 10), p + Vector2(-15, 10)
+    ]), Color("#24452e"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-22, 0), p + Vector2(-18, -13), p + Vector2(-7, -19),
+        p + Vector2(4, -16), p + Vector2(12, -7), p + Vector2(7, 5),
+        p + Vector2(-12, 7)
+    ]), Color("#477847"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-2, -5), p + Vector2(4, -20), p + Vector2(18, -17),
+        p + Vector2(25, -5), p + Vector2(18, 5), p + Vector2(5, 6)
+    ]), Color("#56884b"))
+    draw_line(p + Vector2(-13, -10), p + Vector2(-6, -15), Color("#9ab76a"), 2.0, true)
+    draw_line(p + Vector2(8, -13), p + Vector2(16, -15), Color("#a8bd72"), 2.0, true)
 
 func _draw_rock(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-13, 8), Vector2(31, 10)), Color(0, 0, 0, 0.16))
+    paint_oval(Rect2(p + Vector2(-20, 8), Vector2(45, 15)), Color(0.03, 0.05, 0.05, 0.25))
     draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-15, 2), p + Vector2(-8, -10), p + Vector2(5, -13),
-        p + Vector2(17, -3), p + Vector2(13, 9), p + Vector2(-8, 11)
-    ]), Color("#858b83"))
-    draw_line(p + Vector2(-7, -6), p + Vector2(4, -9), Color("#b4b9ad"), 2.0)
+        p + Vector2(-24, 5), p + Vector2(-26, -6), p + Vector2(-15, -19),
+        p + Vector2(2, -25), p + Vector2(20, -15), p + Vector2(27, -2),
+        p + Vector2(20, 10), p + Vector2(-12, 13)
+    ]), Color("#4c5752"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-21, 1), p + Vector2(-17, -9), p + Vector2(-7, -19),
+        p + Vector2(3, -21), p + Vector2(13, -12), p + Vector2(8, -1),
+        p + Vector2(-7, 7)
+    ]), Color("#879087"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-7, -18), p + Vector2(3, -21), p + Vector2(13, -12),
+        p + Vector2(8, -1), p + Vector2(-1, -5)
+    ]), Color("#b6b9aa"))
+    draw_line(p + Vector2(-16, -8), p + Vector2(-8, -16), Color("#d0cdb9"), 2.0, true)
+    draw_line(p + Vector2(9, 3), p + Vector2(18, -2), Color("#626c65"), 2.0, true)
 
 func _day_phase_name() -> String:
     if day_clock < 0.20 or day_clock >= 0.80:
