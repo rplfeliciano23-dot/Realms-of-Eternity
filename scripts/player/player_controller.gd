@@ -2,7 +2,8 @@ extends CharacterBody3D
 
 const STATS_SCRIPT = preload("res://addons/survival_core/survival_stats.gd")
 const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
-const RECIPE_BOOK_SCRIPT = preload("res://addons/survival_core/recipe_book.gd")
+const CRAFTING_SCRIPT = preload("res://scripts/systems/crafting_system.gd")
+const SAVE_MANAGER_SCRIPT = preload("res://scripts/systems/save_manager.gd")
 
 @export var move_speed: float = 5.2
 @export var acceleration: float = 16.0
@@ -12,7 +13,7 @@ const RECIPE_BOOK_SCRIPT = preload("res://addons/survival_core/recipe_book.gd")
 var gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var hud: Node
 var inventory_system: RefCounted
-var recipe_book: RefCounted
+var crafting_system: Node
 var survival_stats: Node
 var camera_yaw := 0.0
 var camera_pitch := -0.18
@@ -25,8 +26,9 @@ func _ready() -> void:
     survival_stats.name = "SurvivalStats"
     add_child(survival_stats)
     inventory_system = INVENTORY_SCRIPT.new(24, 50)
-    recipe_book = RECIPE_BOOK_SCRIPT.new()
-    recipe_book.add_recipe(&"campfire", {&"wood": 5, &"stone": 3})
+    crafting_system = CRAFTING_SCRIPT.new()
+    crafting_system.name = "CraftingSystem"
+    add_child(crafting_system)
     var collision := CollisionShape3D.new()
     var capsule := CapsuleShape3D.new()
     capsule.radius = 0.38
@@ -133,3 +135,33 @@ func _inventory_for_hud() -> Dictionary:
         "Wood": inventory_system.count(&"wood"),
         "Stone": inventory_system.count(&"stone")
     }
+
+func craft_item(item_id: StringName) -> bool:
+    if crafting_system == null or inventory_system == null:
+        return false
+    return crafting_system.craft(inventory_system, item_id)
+
+func save_progress() -> bool:
+    if inventory_system == null or survival_stats == null:
+        return false
+    var data: Dictionary = {
+        "inventory": inventory_system.to_save(),
+        "survival": survival_stats.to_save(),
+        "position": [global_position.x, global_position.y, global_position.z]
+    }
+    return SAVE_MANAGER_SCRIPT.save_game(data)
+
+func load_progress() -> bool:
+    if inventory_system == null or survival_stats == null:
+        return false
+    var data: Dictionary = SAVE_MANAGER_SCRIPT.load_game()
+    if data.is_empty():
+        return false
+    var inventory_data: Dictionary = data.get("inventory", {})
+    var survival_data: Dictionary = data.get("survival", {})
+    inventory_system.load_save(inventory_data)
+    survival_stats.load_save(survival_data)
+    var saved_position: Array = data.get("position", [0.0, 1.1, 5.0])
+    if saved_position.size() >= 3:
+        global_position = Vector3(float(saved_position[0]), float(saved_position[1]), float(saved_position[2]))
+    return true
