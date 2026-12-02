@@ -1,0 +1,82 @@
+# Pesquisa de conteúdo e complementos — WILD FRONTIER 2D
+
+Data da pesquisa: 2026-12-02
+Motor-alvo: Godot 4.7.2
+Plataforma prioritária: Android
+Direção visual: top-down 2D com profundidade 2.5D hand-painted.
+
+## Critério de seleção
+
+Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter uma identidade artística consistente, boa leitura em telas pequenas e desempenho estável no Android. Os pacotes abaixo foram selecionados por licença CC0 declarada nas páginas oficiais do autor; manter uma cópia da licença incluída em cada download.
+
+## Biblioteca de recursos pesquisada
+
+| Conteúdo | Pacote | Licença declarada | Uso planejado |
+|---|---|---|---|
+| Árvores, plantas e vegetação | Kenney Foliage Pack | CC0 | Variação de árvores, arbustos e cenário |
+| Grama e detalhes naturais | Kenney Foliage Sprites | CC0 | Camadas de chão, flores e detalhes |
+| Animais | Kenney Animal Pack Remastered | CC0 | Fauna ambiente e criaturas coletáveis |
+| Animais adicionais | Kenney Animal Pack | CC0 | Variações e protótipos de fauna |
+| Peixes | Kenney Fish Pack | CC0 | Pesca e ecossistema aquático |
+| Efeitos visuais | Kenney Particle Pack | CC0 | Poeira, folhas, impacto, fumaça e faíscas |
+| Interface | Kenney UI Pack / UI Pack Adventure | CC0 conforme catálogo do autor | Ícones, painéis e elementos de HUD |
+| Itens de sobrevivência | Kenney Survival Kit | CC0 1.0 | Referência para ferramentas, itens e crafting; pacote 3D, não importar diretamente para o mundo 2D |
+
+## Fontes oficiais verificadas
+
+- Foliage Pack: https://kenney.nl/assets/foliage-pack
+- Foliage Sprites: https://kenney.nl/assets/foliage-sprites
+- Animal Pack: https://kenney.nl/assets/animal-pack
+- Animal Pack Remastered: https://kenney.nl/assets/animal-pack-remastered
+- Fish Pack: https://kenney.nl/assets/fish-pack
+- Particle Pack: https://kenney.nl/assets/particle-pack
+- Catálogo de assets e categorias: https://kenney.nl/assets
+- Política de licenças e uso comercial: https://kenney.nl/support
+- Survival Kit: https://kenney-assets.itch.io/survival-kit
+
+## Diretrizes técnicas adotadas
+
+### Mundo e profundidade
+- Manter a jogabilidade top-down 2D.
+- Migrar progressivamente de desenho monolítico por código para instâncias de cena reutilizáveis.
+- Usar TileMapLayer para terreno em células e camadas independentes para chão, decoração e obstáculos.
+- Ativar Y-sort nos elementos móveis e props cuja profundidade dependa da posição vertical.
+- Usar colisões apenas nos objetos que realmente bloqueiam o jogador.
+
+### Luz e atmosfera
+- Preparar CanvasModulate para ciclo de dia/noite.
+- Usar PointLight2D em fogueiras e fontes luminosas.
+- Usar LightOccluder2D seletivamente, evitando excesso de luzes dinâmicas em aparelhos móveis.
+- Preferir partículas simples e efeitos curtos para folhas, poeira, chuva e fogo.
+
+### Interface
+- Manter HUD separado do mundo usando CanvasLayer.
+- Inventário precisa refletir os mesmos valores usados pela coleta e pelo crafting.
+- Alvos de toque grandes, contraste alto e escala adaptável ao celular.
+- Não bloquear o joystick quando painéis estiverem fechados; bloquear a movimentação apenas quando uma janela modal estiver aberta.
+
+### Sistemas de jogo planejados
+1. Coleta de madeira, pedra, fibras, frutos e água.
+2. Inventário com slots, pilhas, ícones e descrição de itens.
+3. Crafting com receitas e requisitos explícitos.
+4. Fome, sede, saúde e recuperação por consumíveis.
+5. Abrigos e fogueira com utilidade durante a noite.
+6. Fauna com estados simples: vagar, fugir, procurar alimento e reagir ao jogador.
+7. Clima e variação ambiental sem simulação pesada.
+8. Salvamento versionado para permitir novas propriedades sem perder saves antigos.
+
+## Estado real nesta revisão
+
+- O inventário básico da versão 8 já está no script ativo do branch e usa os contadores reais de madeira e pedra.
+- O ciclo dia/noite, fome, sede, coleta, crafting de fogueira e salvamento já existem no protótipo.
+- Esta pesquisa foi incorporada ao repositório como guia de seleção e integração.
+- Os pacotes externos ainda não foram copiados para `assets/`: isso é intencional. Primeiro precisamos inspecionar os arquivos reais, selecionar apenas os sprites coerentes com o estilo e preservar os arquivos de licença. Não declarar arte externa integrada antes dessa etapa.
+- Não substituir os arquivos 3D legados nem alterar a branch principal sem revisão.
+
+## Próximas integrações recomendadas
+
+1. Baixar e inspecionar Foliage Pack, Foliage Sprites e Animal Pack Remastered.
+2. Escolher um único conjunto visual de chão/vegetação para evitar mistura de estilos.
+3. Criar cenas reutilizáveis para árvore, rocha, arbusto, recurso coletável e animal.
+4. Integrar animações e efeitos somente depois de confirmar importação e desempenho no Android.
+5. Testar a cena principal e a cena de preview no CI a cada alteração.
