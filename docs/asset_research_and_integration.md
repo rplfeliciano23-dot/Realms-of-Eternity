@@ -124,3 +124,14 @@ Não importar pacotes inteiros sem inspeção visual. O projeto precisa manter u
 - A fauna tenta evitar árvores, arbustos e pedras, deslizando pelo eixo livre quando possível.
 - A animação de passos acompanha a velocidade efetiva do animal.
 - O comportamento continua sendo uma simulação leve por código; ainda não inclui navegação avançada, animações em spritesheet ou testes de execução confirmados no dispositivo.
+
+## Mundo procedural por chunks e biomas — fundação inicial
+
+Foi criado `scripts/world_chunk_generator.gd`, um gerador determinístico de regiões:
+- Cada chunk mede 640 × 640 unidades do mundo.
+- A geração usa coordenadas e uma semente mundial, para que a mesma região seja recriada de forma consistente.
+- Cinco biomas previstos: floresta, planície, deserto, neve e pântano.
+- Cada bioma define densidades diferentes de árvores, pedras, arbustos e chance de lagoas.
+- O gerador devolve posições em coordenadas globais, preparadas para streaming e salvamento por região.
+
+**Estado desta etapa:** a fundação do gerador foi adicionada ao repositório, mas ainda não está conectada ao movimento, à câmera e à renderização do jogo. Portanto, a barreira do mapa atual ainda não foi removida nesta entrega. A integração jogável exige a próxima etapa: câmera seguindo o jogador, carregamento/descarregamento dos chunks visíveis e colisões/recursos por coordenada global. Não apresentar esta etapa como mundo infinito já funcional.
