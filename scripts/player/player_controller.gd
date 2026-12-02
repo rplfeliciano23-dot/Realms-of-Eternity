@@ -69,7 +69,7 @@ func _ready() -> void:
     camera.near = 0.05
     camera.far = 250.0
     camera_pivot.add_child(camera)
-    camera.look_at(Vector3(0, 0, 0), Vector3.UP)
+    camera.rotation = Vector3(-0.18, 0.0, 0.0)
     camera.make_current()
     camera_pivot.rotation = Vector3(camera_pitch, camera_yaw, 0)
 
