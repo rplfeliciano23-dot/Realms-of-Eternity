@@ -2034,8 +2034,8 @@ func _draw_player(p: Vector2) -> void:
 
     # Pernas com joelhos e botas arredondadas; cada passada alterna o apoio.
     var stride := 4.8 * player_walk_blend
-    var left_lift := maxf(0.0, cos(player_walk_phase)) * 2.8 * player_walk_blend
-    var right_lift := maxf(0.0, cos(player_walk_phase + PI)) * 2.8 * player_walk_blend
+    var left_lift := maxf(0.0, sin(player_walk_phase)) * 2.8 * player_walk_blend
+    var right_lift := maxf(0.0, -sin(player_walk_phase)) * 2.8 * player_walk_blend
     var left_hip := p + Vector2(-6.0, 6.0)
     var left_knee := p + Vector2(-7.0 + gait * stride * 0.52, 13.0 - left_lift * 0.35)
     var left_foot := p + Vector2(-9.0 + gait * stride, 20.0 - left_lift)
@@ -2052,7 +2052,7 @@ func _draw_player(p: Vector2) -> void:
 
     # Braço distante fica atrás do tronco e acompanha a perna oposta.
     var body_center := p + Vector2(body_sway * 0.35, -8.0)
-    var far_shoulder := body_center + Vector2(-9.0, -8.0)
+    var far_shoulder := body_center + Vector2(-9.0, -16.0)
     var far_elbow := body_center + Vector2(-13.0 - gait * 2.3, 0.0)
     var far_hand := body_center + Vector2(-12.0 - gait * 3.6, 8.0)
     _draw_player_limb(far_shoulder, far_elbow, far_hand, Color("#a96f4b"), Color("#714b37"), Color("#d2a080"), 6.8, 5.0)
@@ -2080,7 +2080,7 @@ func _draw_player(p: Vector2) -> void:
         draw_line(body_center + Vector2(-12.0, 1.0), body_center + Vector2(-10.0, 3.0), Color("#c08b58"), 1.2, true)
 
     # Braço próximo, com cotovelo e mão arredondados.
-    var near_shoulder := body_center + Vector2(9.0, -8.0)
+    var near_shoulder := body_center + Vector2(9.0, -16.0)
     var near_elbow := body_center + Vector2(13.0 + gait * 2.3, 0.0)
     var near_hand := body_center + Vector2(12.0 + gait * 3.6, 8.0)
     _draw_player_limb(near_shoulder, near_elbow, near_hand, Color("#bf8966"), Color("#80563f"), Color("#e0ad88"), 7.0, 5.2)
