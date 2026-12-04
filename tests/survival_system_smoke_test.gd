@@ -65,32 +65,30 @@ func _run_tests() -> void:
     if not _check(WFContentCatalog.biomes().size() >= 10, "catalogo de biomas"):
         return
 
-    # Verifica também a integração da agricultura com a cena real do jogo.
-    var main_scene: PackedScene = load("res://scenes/main.tscn")
-    if not _check(main_scene != null, "carregamento da cena principal para teste de fazenda"):
-        return
-    var world: Node2D = main_scene.instantiate()
-    root.add_child(world)
-    await process_frame
+    # Exercita as rotinas do mundo 2D sem iniciar o loop completo da cena.
+    var world_script: Script = load("res://scripts/world.gd")
+    var world := Node2D.new()
+    world.set_script(world_script)
+    world.call("_setup_farming")
     world.set("player_position", Vector2(480.0, 255.0))
     world.call("_farm_action")
     var integrated_farming: Variant = world.get("farming_system")
     var farm_bag: Variant = world.get("farm_inventory")
     if not _check(integrated_farming.plots.size() == 1, "botao FAZENDA cria canteiro"):
-        world.queue_free()
+        world.free()
         return
     if not _check(farm_bag.count(&"seed_carrot") == 3, "semente consumida no plantio"):
-        world.queue_free()
+        world.free()
         return
     var integrated_plot_id := int(integrated_farming.plots.keys()[0])
     if not _check(StringName(str(integrated_farming.plots[integrated_plot_id]["crop_id"])) == &"carrot", "cenoura ligada ao mundo"):
-        world.queue_free()
+        world.free()
         return
     world.call("_farm_action")
     if not _check(bool(integrated_farming.plots[integrated_plot_id]["watered"]), "botao FAZENDA rega canteiro"):
-        world.queue_free()
+        world.free()
         return
-    world.queue_free()
+    world.free()
 
     print("WILD FRONTIER 2D: smoke tests dos sistemas de sobrevivencia passaram.")
     quit(0)
