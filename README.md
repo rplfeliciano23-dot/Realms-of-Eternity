@@ -30,3 +30,8 @@ A arte usa vetores escaláveis com sombreamento, contornos orgânicos e detalhes
 ## Sistemas 2.5D em desenvolvimento
 
 A branch de integração também preserva o streaming procedural por chunks, cinco biomas, fauna que reage à proximidade do jogador, inventário básico e ordenação dos objetos pelo eixo Y. A camada visual HD usa um atlas SVG compartilhado e uma textura de grama repetível, sem remover os sistemas de jogo existentes. Consulte `docs/2_5d_visual_pipeline.md` para o pipeline e os limites da integração.
+
+
+## Expansão de sobrevivência e vida rural
+
+A direção de longo prazo inclui agricultura, criação de animais, cozinha, construção modular, materiais variados e mundo procedural com rios, riachos, lagos, praias, oceanos e dez biomas. Os novos catálogos e sistemas modulares estão documentados em [docs/expanded_survival_world.md](docs/expanded_survival_world.md). Os módulos de lógica estão em desenvolvimento e ainda precisam ser conectados à HUD e ao salvamento principal do protótipo.

@@ -26,3 +26,6 @@ jobs:
 
       - name: Launch main scene headlessly
         run: godot --headless --path . --quit-after 120
+
+      - name: Run survival systems smoke tests
+        run: godot --headless --path . --script res://tests/survival_system_smoke_test.gd

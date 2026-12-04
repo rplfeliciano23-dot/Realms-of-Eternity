@@ -1,0 +1,57 @@
+class_name WFBuildingSystem
+extends RefCounted
+## Construcao em grade: blocos independentes, custos e remocao recuperavel.
+
+signal block_changed(tile: Vector2i)
+
+var placed_blocks: Dictionary = {}
+
+func can_place(block_id: StringName, tile: Vector2i, bag: Inventory) -> bool:
+    var block_data := WFContentCatalog.block(block_id)
+    if block_data.is_empty() or placed_blocks.has(tile):
+        return false
+    return bag.has_all(block_data.get("cost", {}))
+
+func place(block_id: StringName, tile: Vector2i, bag: Inventory) -> bool:
+    if not can_place(block_id, tile, bag):
+        return false
+    var block_data := WFContentCatalog.block(block_id)
+    if not bag.remove_all(block_data.get("cost", {})):
+        return false
+    placed_blocks[tile] = block_id
+    block_changed.emit(tile)
+    return true
+
+func remove(tile: Vector2i, bag: Inventory) -> bool:
+    if not placed_blocks.has(tile):
+        return false
+    var block_id := StringName(str(placed_blocks[tile]))
+    var block_data := WFContentCatalog.block(block_id)
+    var drop_id := StringName(str(block_data.get("drop", "")))
+    if drop_id != &"" and bag.add(drop_id, 1) < 1:
+        return false
+    placed_blocks.erase(tile)
+    block_changed.emit(tile)
+    return true
+
+func block_at(tile: Vector2i) -> StringName:
+    return StringName(str(placed_blocks.get(tile, "")))
+
+func to_save() -> Dictionary:
+    var saved: Array[Dictionary] = []
+    for tile in placed_blocks:
+        saved.append({"tile": [tile.x, tile.y], "block_id": String(placed_blocks[tile])})
+    return {"blocks": saved}
+
+func load_save(data: Dictionary) -> void:
+    placed_blocks.clear()
+    for value in data.get("blocks", []):
+        if not value is Dictionary:
+            continue
+        var tile_data: Array = value.get("tile", [0, 0])
+        if tile_data.size() < 2:
+            continue
+        var tile := Vector2i(int(tile_data[0]), int(tile_data[1]))
+        var block_id := StringName(str(value.get("block_id", "")))
+        if not WFContentCatalog.block(block_id).is_empty():
+            placed_blocks[tile] = block_id
