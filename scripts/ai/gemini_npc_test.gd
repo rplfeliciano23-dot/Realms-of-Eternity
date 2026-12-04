@@ -92,7 +92,7 @@ func _build_interface() -> void:
 	column.add_child(key_field)
 	var save_button := Button.new()
 	save_button.text = "SALVAR CHAVE LOCALMENTE"
-	save_button.pressed.connect(func(): _save_local_key(key_field.text); _set_status("Chave salva localmente."))
+	save_button.pressed.connect(_on_save_key_pressed)
 	column.add_child(save_button)
 
 	npc_selector = OptionButton.new()
@@ -127,6 +127,10 @@ func _build_interface() -> void:
 	request_node.timeout = 30.0
 	request_node.request_completed.connect(_on_request_completed)
 	add_child(request_node)
+
+func _on_save_key_pressed() -> void:
+	_save_local_key(key_field.text)
+	_set_status("Chave salva localmente.")
 
 func _toggle_panel() -> void:
 	panel.visible = not panel.visible
