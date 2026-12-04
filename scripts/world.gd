@@ -1958,10 +1958,16 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
     paint_oval(Rect2(p + Vector2(-shadow_size.x * 0.5, 7), shadow_size), Color(0.03, 0.05, 0.03, 0.25))
     # Corpo e pernas em silhuetas simples, mantendo leitura em tela pequena.
     paint_oval(Rect2(p + Vector2(-15.0 * scale, -13.0 * scale), Vector2(30.0 * scale, 18.0 * scale)), fur)
+    # Plano de luz e sombra suave dá volume ao pelo sem alterar a silhueta.
+    paint_oval(Rect2(p + Vector2(-10.0 * scale, -12.0 * scale), Vector2(18.0 * scale, 5.0 * scale)), fur.lightened(0.20))
+    draw_line(p + Vector2(-12.0 * scale, -5.0 * scale), p + Vector2(5.0 * scale, -7.0 * scale), fur.lightened(0.28), 1.2 * scale, true)
+    draw_line(p + Vector2(-8.0 * scale, 2.0 * scale), p + Vector2(7.0 * scale, 3.0 * scale), fur.darkened(0.18), 1.1 * scale, true)
     draw_line(p + Vector2(-8.0 * scale, -1.0 * scale), p + Vector2(-10.0 * scale, 9.0 * scale + gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
     draw_line(p + Vector2(7.0 * scale, -1.0 * scale), p + Vector2(9.0 * scale, 9.0 * scale - gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
     draw_circle(p + Vector2(13.0 * scale, -12.0 * scale), 6.0 * scale, fur)
+    draw_circle(p + Vector2(12.0 * scale, -15.0 * scale), 2.2 * scale, fur.lightened(0.22))
     draw_circle(p + Vector2(15.0 * scale, -14.0 * scale), 1.2 * scale, Color("#241d18"))
+    draw_circle(p + Vector2(17.0 * scale, -10.0 * scale), 1.3 * scale, fur.darkened(0.20))
     if is_deer:
         draw_line(p + Vector2(11, -19), p + Vector2(8, -27), Color("#76583b"), 2.0, true)
         draw_line(p + Vector2(8, -27), p + Vector2(5, -30), Color("#76583b"), 1.5, true)
@@ -2104,6 +2110,10 @@ func _draw_tree(p: Vector2) -> void:
     # Varia carvalho, pinheiro e árvore jovem; a posição mantém a ordenação Y.
     var variant := absi(roundi(p.x + p.y)) % 3
     _draw_atlas_sprite(p, Vector2(float(variant) * ATLAS_CELL, 0), Vector2(112, 126), Vector2(0, -8))
+    # Pinceladas de luz acompanham a copa e reforçam a leitura de volume.
+    draw_line(p + Vector2(-31, -36), p + Vector2(-19, -53), Color("#d4e0a0", 0.38), 3.0, true)
+    draw_line(p + Vector2(-19, -53), p + Vector2(-5, -58), Color("#d4e0a0", 0.26), 2.0, true)
+    draw_line(p + Vector2(7, -49), p + Vector2(22, -54), Color("#b7ce83", 0.30), 2.5, true)
     draw_line(p + Vector2(-5, -2), p + Vector2(-7, -37), Color("#d1b18a", 0.30), 2.0, true)
 
 func _draw_bush(p: Vector2) -> void:
@@ -2112,8 +2122,14 @@ func _draw_bush(p: Vector2) -> void:
 func _draw_rock(p: Vector2) -> void:
     _draw_contact_shadow(p + Vector2(5.0, 8.0), Vector2(58.0, 20.0), 0.34)
     _draw_atlas_sprite(p, Vector2(0, 256), Vector2(68, 56), Vector2(0, -3))
-    draw_line(p + Vector2(-17, -5), p + Vector2(-7, -17), Color("#eef0df", 0.30), 2.0, true)
-    draw_line(p + Vector2(-7, -17), p + Vector2(6, -19), Color("#eef0df", 0.18), 1.5, true)
+    # Faceta sombreada e brilho mineral na aresta superior.
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-2, -16), p + Vector2(12, -14), p + Vector2(23, -2),
+        p + Vector2(16, 7), p + Vector2(4, 4)
+    ]), Color("#414c49", 0.18))
+    draw_line(p + Vector2(-17, -5), p + Vector2(-7, -17), Color("#eef0df", 0.42), 2.2, true)
+    draw_line(p + Vector2(-7, -17), p + Vector2(6, -19), Color("#eef0df", 0.30), 1.8, true)
+    draw_line(p + Vector2(-12, 2), p + Vector2(2, 6), Color("#d5ded0", 0.18), 1.2, true)
 
 
 func _ore_tint(ore_id: StringName) -> Color:
