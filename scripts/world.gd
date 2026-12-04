@@ -291,12 +291,16 @@ func _collect_nearest() -> void:
             stone += 2
             _show_message("Fragmentos coletados: +2 pedra")
         "loose_stick":
-            var c: Dictionary = loaded_chunks[target_chunk]; c["loose_sticks"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            var collected_stick_chunk: Dictionary = loaded_chunks[target_chunk]
+            collected_stick_chunk["loose_sticks"].remove_at(target_index)
+            loaded_chunks[target_chunk] = collected_stick_chunk
             sticks += 1
             harvested_chunk_positions.append(target_position)
             _show_message("Graveto coletado!")
         "loose_stone":
-            var c: Dictionary = loaded_chunks[target_chunk]; c["loose_stones"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            var collected_stone_chunk: Dictionary = loaded_chunks[target_chunk]
+            collected_stone_chunk["loose_stones"].remove_at(target_index)
+            loaded_chunks[target_chunk] = collected_stone_chunk
             loose_stones += 1
             harvested_chunk_positions.append(target_position)
             _show_message("Pedrinha coletada!")
@@ -308,7 +312,8 @@ func _collect_nearest() -> void:
             harvested_chunk_positions.append(target_position)
             _show_message("+3 frutas")
         _:
-            _show_message("Use ATACAR para derrubar árvores e quebrar rochas."); return
+            _show_message("Use ATACAR para derrubar árvores e quebrar rochas.")
+            return
     _save_game(false)
     queue_redraw()
 
@@ -340,26 +345,42 @@ func _attack_nearest_target() -> void:
             var p: Vector2 = chunk["trees"][i]
             var d := player_position.distance_to(p)
             if d < best:
-                best = d; kind = "tree"; target = p; target_index = i; target_chunk = coord
+                best = d
+                kind = "tree"
+                target = p
+                target_index = i
+                target_chunk = coord
         for i in range(chunk["rocks"].size()):
             var p: Vector2 = chunk["rocks"][i]
             var d := player_position.distance_to(p)
             if d < best:
-                best = d; kind = "rock"; target = p; target_index = i; target_chunk = coord
+                best = d
+                kind = "rock"
+                target = p
+                target_index = i
+                target_chunk = coord
     for i in range(harvest_trees.size()):
         var d := player_position.distance_to(harvest_trees[i])
         if d < best:
-            best = d; kind = "legacy_tree"; target = harvest_trees[i]; target_index = i
+            best = d
+            kind = "legacy_tree"
+            target = harvest_trees[i]
+            target_index = i
     for i in range(harvest_rocks.size()):
         var d := player_position.distance_to(harvest_rocks[i])
         if d < best:
-            best = d; kind = "legacy_rock"; target = harvest_rocks[i]; target_index = i
+            best = d
+            kind = "legacy_rock"
+            target = harvest_rocks[i]
+            target_index = i
     if kind != "" and best <= INTERACTION_RANGE + 24.0:
         var is_tree := kind.ends_with("tree")
         if is_tree and not has_axe:
-            _show_message("Fabrique um MACHADO para cortar árvores."); return
+            _show_message("Fabrique um MACHADO para cortar árvores.")
+            return
         if not is_tree and not has_pickaxe:
-            _show_message("Fabrique uma PICARETA para minerar rochas."); return
+            _show_message("Fabrique uma PICARETA para minerar rochas.")
+            return
         var hits := int(node_hits.get(target, 0)) + 1
         var required := 3 if is_tree else 4
         if hits < required:
@@ -381,12 +402,16 @@ func _attack_nearest_target() -> void:
             else:
                 harvest_rocks.remove_at(target_index)
             if is_tree:
-                wood_drops.append(target + Vector2(-12, 8)); wood_drops.append(target + Vector2(12, 10))
+                wood_drops.append(target + Vector2(-12, 8))
+                wood_drops.append(target + Vector2(12, 10))
                 _show_message("Árvore derrubada! Recolha os troncos com PEGAR.")
             else:
-                stone_drops.append(target + Vector2(-9, 6)); stone_drops.append(target + Vector2(10, 8))
+                stone_drops.append(target + Vector2(-9, 6))
+                stone_drops.append(target + Vector2(10, 8))
                 _show_message("Rocha quebrada! Recolha as pedras com PEGAR.")
-        _save_game(false); queue_redraw(); return
+        _save_game(false)
+        queue_redraw()
+        return
     _attack_nearest_animal()
 
 
@@ -397,26 +422,35 @@ func _attack_nearest_animal() -> void:
         var animal_position: Vector2 = animals[i]["position"]
         var distance := player_position.distance_to(animal_position)
         if distance < nearest_distance:
-            nearest_distance = distance; nearest_index = i
+            nearest_distance = distance
+            nearest_index = i
     if nearest_index == -1 or nearest_distance > INTERACTION_RANGE + 18.0:
-        _show_message("Aproxime-se de uma árvore, pedra ou animal."); return
+        _show_message("Aproxime-se de uma árvore, pedra ou animal.")
+        return
     var hunted: Dictionary = animals[nearest_index]
     var species := String(hunted.get("species", "animal"))
     animals.remove_at(nearest_index)
     meat += 2 if species == "deer" else 1
     _show_message("Carne +" + str(2 if species == "deer" else 1))
-    _save_game(false); queue_redraw()
+    _save_game(false)
+    queue_redraw()
 
 
 func _craft_campfire() -> void:
     if not has_axe and sticks >= 3 and loose_stones >= 2:
-        sticks -= 3; loose_stones -= 2; has_axe = true
+        sticks -= 3
+        loose_stones -= 2
+        has_axe = true
         _show_message("Machado fabricado! Agora corte árvores.")
     elif not has_pickaxe and sticks >= 2 and loose_stones >= 3:
-        sticks -= 2; loose_stones -= 3; has_pickaxe = true
+        sticks -= 2
+        loose_stones -= 3
+        has_pickaxe = true
         _show_message("Picareta fabricada! Agora quebre rochas.")
     elif has_axe and has_pickaxe and wood >= 5 and stone >= 3:
-        wood -= 5; stone -= 3; campfires.append(player_position + Vector2(0, 18))
+        wood -= 5
+        stone -= 3
+        campfires.append(player_position + Vector2(0, 18))
         _show_message("Fogueira construída!")
     else:
         _show_message("Machado: 3 gravetos + 2 pedrinhas. Picareta: 2 gravetos + 3 pedrinhas.")
