@@ -900,7 +900,7 @@ func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
     var crop_id := StringName(str(plot.get("crop_id", "")))
     if crop_id == &"":
         return
-    var stage := farming_system.growth_stage(plot_id)
+    var stage: int = farming_system.growth_stage(plot_id)
     var leaf_color := Color("#5b9a48")
     var fruit_color := Color("#e7a83e")
     match crop_id:
