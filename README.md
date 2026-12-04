@@ -53,3 +53,8 @@ A direção de longo prazo inclui agricultura, criação de animais, cozinha, co
 ### Inventário e casas modulares
 
 Inventário em grade de 24 espaços, pilhas de itens, seleção e barra rápida de 9 espaços. No modo CONSTRUIR, marque fundações, paredes, portas, janelas, telhados e cercas no terreno; as plantas são salvas e exigem entrega de materiais no local para virar estruturas concluídas.
+
+### Etapa 2.5D — volume do personagem
+- O personagem recebe planos de sombra e luz no traje, costuras, cinto, fivela, bolsa traseira e detalhes de rosto/cabelo desenhados por código.
+- A silhueta, as oito direções, a animação de caminhada, a natação e o sistema de ferramentas continuam usando o mesmo controlador 2D.
+- Os detalhes são vetoriais e leves, sem texturas adicionais ou mudança de renderer.
