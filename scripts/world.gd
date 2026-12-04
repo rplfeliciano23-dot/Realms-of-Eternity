@@ -4,6 +4,7 @@ extends Node2D
 const GROUND_TILE_TEXTURE: Texture2D = preload("res://art/hd/grass_tile.svg")
 const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
 const FARMING_SCRIPT = preload("res://scripts/systems/farming_system.gd")
+const ANIMAL_SCRIPT = preload("res://scripts/systems/animal_system.gd")
 const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
 const ATLAS_CELL := 256.0
 
@@ -25,6 +26,7 @@ const COLLECT_CENTER := Vector2(850.0, 225.0)
 const ATTACK_CENTER := Vector2(850.0, 315.0)
 const CRAFT_CENTER := Vector2(850.0, 405.0)
 const FARM_CENTER := Vector2(735.0, 405.0)
+const ANIMAL_CENTER := Vector2(735.0, 315.0)
 const ACTION_RADIUS := 38.0
 const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 300.0)
 const INTERACTION_RANGE := 82.0
@@ -63,6 +65,7 @@ var message_time := 0.0
 var inventory_open := false
 var farming_system: Variant
 var farm_inventory: Variant
+var animal_system: Variant
 
 var harvest_trees: Array[Vector2] = [
     Vector2(255, 220), Vector2(585, 165), Vector2(900, 75)
@@ -117,7 +120,9 @@ func _process(delta: float) -> void:
         day_number += 1
         if farming_system != null:
             farming_system.advance_day(false)
-            _show_message("Um novo dia começou. Confira suas plantações!")
+        if animal_system != null:
+            animal_system.advance_day()
+        _show_message("Um novo dia começou. Confira a fazenda!")
 
     survival_tick += delta
     if survival_tick >= 1.0:
@@ -225,6 +230,8 @@ func _handle_action_touch(pos: Vector2) -> void:
         _attack_nearest_target()
     elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
         _craft_campfire()
+    elif pos.distance_to(ANIMAL_CENTER) <= ACTION_RADIUS:
+        _farm_animal_action()
     elif pos.distance_to(FARM_CENTER) <= ACTION_RADIUS:
         _farm_action()
     else:
@@ -238,6 +245,10 @@ func _update_joystick(pos: Vector2) -> void:
     queue_redraw()
 
 func _collect_nearest() -> void:
+    if _collect_nearest_animal_product():
+        _save_game(false)
+        queue_redraw()
+        return
     if _harvest_nearest_crop():
         _save_game(false)
         queue_redraw()
@@ -436,6 +447,15 @@ func _attack_nearest_target() -> void:
 
 
 func _attack_nearest_animal() -> void:
+    var domestic_id := -1
+    var domestic_distance := INF
+    if animal_system != null:
+        for domestic in animal_system.animals:
+            var domestic_position: Vector2 = domestic.get("position", Vector2.ZERO)
+            var domestic_d := player_position.distance_to(domestic_position)
+            if domestic_d < domestic_distance:
+                domestic_distance = domestic_d
+                domestic_id = int(domestic.get("id", -1))
     var nearest_index := -1
     var nearest_distance := INF
     for i in range(animals.size()):
@@ -444,6 +464,16 @@ func _attack_nearest_animal() -> void:
         if distance < nearest_distance:
             nearest_distance = distance
             nearest_index = i
+    if domestic_id >= 0 and domestic_distance <= INTERACTION_RANGE + 18.0 and domestic_distance < nearest_distance:
+        var domestic_data: Dictionary = animal_system.get_animal(domestic_id)
+        var domestic_name := String(WFContentCatalog.animal(StringName(str(domestic_data.get("species", "")))).get("name", "Animal"))
+        if animal_system.butcher(domestic_id, farm_inventory):
+            _show_message(domestic_name + " abatido. Carne e subprodutos adicionados à mochila.")
+            _save_game(false)
+            queue_redraw()
+        else:
+            _show_message("Mochila cheia. Libere espaço antes do abate.")
+        return
     if nearest_index == -1 or nearest_distance > INTERACTION_RANGE + 18.0:
         _show_message("Aproxime-se de uma árvore, pedra ou animal.")
         return
@@ -484,6 +514,7 @@ func _save_game(show_feedback: bool = true) -> void:
         "stone": stone,
         "farm_inventory": farm_inventory.to_save() if farm_inventory != null else {},
         "farming": farming_system.to_save() if farming_system != null else {},
+        "farm_animals": animal_system.to_save() if animal_system != null else {},
         "berries": berries,
         "meat": meat,
         "sticks": sticks,
@@ -561,6 +592,8 @@ func _load_game() -> void:
             farm_inventory.load_save(parsed.get("farm_inventory", {}))
         if farming_system != null and parsed.has("farming"):
             farming_system.load_save(parsed.get("farming", {}))
+        if animal_system != null and parsed.has("farm_animals"):
+            animal_system.load_save(parsed.get("farm_animals", {}))
 
 func _setup_farming() -> void:
     farming_system = FARMING_SCRIPT.new()
@@ -569,6 +602,13 @@ func _setup_farming() -> void:
     farm_inventory.add(&"seed_carrot", 4)
     farm_inventory.add(&"seed_tomato", 2)
     farm_inventory.add(&"seed_wheat", 2)
+    farm_inventory.add(&"grain", 16)
+    farm_inventory.add(&"hay", 12)
+    farm_inventory.add(&"corn", 8)
+    animal_system = ANIMAL_SCRIPT.new()
+    animal_system.add_animal(&"chicken", Vector2(535.0, 275.0))
+    animal_system.add_animal(&"cow", Vector2(395.0, 285.0))
+    animal_system.add_animal(&"pig", Vector2(480.0, 350.0))
 
 
 func _farm_action() -> void:
@@ -625,6 +665,111 @@ func _harvest_nearest_crop() -> bool:
             _show_message("Mochila cheia. Libere espaço antes de colher.")
         return true
     return false
+
+
+func _farm_animal_action() -> void:
+    if animal_system == null or farm_inventory == null:
+        _show_message("Sistema de animais indisponível.")
+        return
+    var nearest_id := -1
+    var nearest_distance := INF
+    for animal in animal_system.animals:
+        var animal_position: Vector2 = animal.get("position", Vector2.ZERO)
+        var distance := player_position.distance_to(animal_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_id = int(animal.get("id", -1))
+    if nearest_id < 0 or nearest_distance > INTERACTION_RANGE + 24.0:
+        _show_message("Aproxime-se de uma galinha, vaca ou porco.")
+        return
+    var animal_data: Dictionary = animal_system.get_animal(nearest_id)
+    var species_data := WFContentCatalog.animal(StringName(str(animal_data.get("species", ""))))
+    var animal_name := String(species_data.get("name", "Animal"))
+    if not bool(animal_data.get("fed", false)):
+        if animal_system.feed(nearest_id, farm_inventory):
+            _show_message(animal_name + " alimentado. Toque ANIMAL novamente para dar água.")
+        else:
+            _show_message("Falta ração adequada para " + animal_name.to_lower() + ".")
+    elif not bool(animal_data.get("watered", false)):
+        animal_system.provide_water(nearest_id)
+        _show_message(animal_name + " recebeu água. Cuidados do dia concluídos!")
+    else:
+        _show_message(animal_name + " já recebeu alimento e água hoje.")
+    _save_game(false)
+    queue_redraw()
+
+
+func _collect_nearest_animal_product() -> bool:
+    if animal_system == null or farm_inventory == null:
+        return false
+    var nearest_id := -1
+    var nearest_distance := INF
+    for animal in animal_system.animals:
+        if int(animal.get("products_ready", 0)) <= 0:
+            continue
+        var distance := player_position.distance_to(animal.get("position", Vector2.ZERO))
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_id = int(animal.get("id", -1))
+    if nearest_id < 0 or nearest_distance > INTERACTION_RANGE + 24.0:
+        return false
+    var animal_data: Dictionary = animal_system.get_animal(nearest_id)
+    if animal_system.collect_product(nearest_id, farm_inventory):
+        var species_data := WFContentCatalog.animal(StringName(str(animal_data.get("species", ""))))
+        var product_id := StringName(str(species_data.get("product", "")))
+        var item_data: Dictionary = WFContentCatalog.items().get(product_id, {})
+        _show_message("Coletado: " + String(item_data.get("name", "produto animal")) + "!")
+    else:
+        _show_message("Mochila cheia. Libere espaço para recolher o produto.")
+    return true
+
+
+func _draw_farm_animal(position: Vector2, animal: Dictionary) -> void:
+    var species := StringName(str(animal.get("species", "")))
+    var body_color := Color("#f0ead8")
+    var spot_color := Color("#4a4037")
+    var body_size := Vector2(25, 17)
+    match species:
+        &"cow":
+            body_size = Vector2(38, 25)
+        &"pig":
+            body_color = Color("#d98f83")
+            body_size = Vector2(31, 19)
+            spot_color = Color("#b96d65")
+        &"duck":
+            body_color = Color("#d8c18b")
+            body_size = Vector2(24, 16)
+        &"sheep":
+            body_color = Color("#e8e2d3")
+            body_size = Vector2(31, 22)
+        &"goat":
+            body_color = Color("#c7b49a")
+            body_size = Vector2(29, 19)
+    paint_oval(Rect2(position + Vector2(-body_size.x * 0.5, 5), Vector2(body_size.x, 8)), Color(0.02, 0.04, 0.02, 0.25))
+    paint_oval(Rect2(position - body_size * 0.5, body_size), body_color)
+    if species == &"cow":
+        draw_circle(position + Vector2(-8, -3), 5, spot_color)
+        draw_circle(position + Vector2(8, 4), 4, spot_color)
+        draw_circle(position + Vector2(15, -9), 7, body_color)
+        draw_circle(position + Vector2(17, -10), 1.4, Color("#30251f"))
+        draw_line(position + Vector2(11, -14), position + Vector2(7, -19), Color("#e3d7b9"), 3.0, true)
+        draw_line(position + Vector2(20, -14), position + Vector2(24, -19), Color("#e3d7b9"), 3.0, true)
+    elif species == &"pig":
+        draw_circle(position + Vector2(14, -4), 7, body_color)
+        paint_oval(Rect2(position + Vector2(15, -5), Vector2(8, 6)), spot_color)
+        draw_colored_polygon(PackedVector2Array([position + Vector2(10, -10), position + Vector2(9, -18), position + Vector2(16, -12)]), body_color)
+        draw_circle(position + Vector2(17, -5), 1.2, Color("#30251f"))
+    elif species == &"chicken" or species == &"duck":
+        draw_circle(position + Vector2(10, -10), 6, body_color)
+        draw_circle(position + Vector2(12, -11), 1.1, Color("#30251f"))
+        draw_colored_polygon(PackedVector2Array([position + Vector2(15, -9), position + Vector2(22, -7), position + Vector2(15, -5)]), Color("#e49b43"))
+        if species == &"chicken":
+            draw_circle(position + Vector2(9, -17), 2.3, Color("#c94f3e"))
+    else:
+        draw_circle(position + Vector2(12, -9), 7, body_color)
+        draw_circle(position + Vector2(15, -10), 1.1, Color("#30251f"))
+        draw_line(position + Vector2(-7, 8), position + Vector2(-8, 14), Color("#554a3e"), 2.0, true)
+        draw_line(position + Vector2(7, 8), position + Vector2(8, 14), Color("#554a3e"), 2.0, true)
 
 
 func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
@@ -839,6 +984,11 @@ func _draw_sorted_world_objects() -> void:
             objects.append({"kind": "tree", "position": p})
         for p in chunk["rocks"]:
             objects.append({"kind": "rock", "position": p})
+    if animal_system != null:
+        for animal in animal_system.animals:
+            var animal_position: Vector2 = animal.get("position", Vector2.ZERO)
+            if _position_is_visible(animal_position):
+                objects.append({"kind": "farm_animal", "position": animal_position, "animal": animal})
     if farming_system != null:
         for plot_id in farming_system.plots:
             var plot_data: Dictionary = farming_system.plots[plot_id]
@@ -889,6 +1039,8 @@ func _draw_sorted_world_objects() -> void:
                 _draw_player(p)
             "farm_plot":
                 _draw_farm_plot(p, int(item["plot_id"]))
+            "farm_animal":
+                _draw_farm_animal(p, item["animal"])
 
 func _draw_night_overlay() -> void:
     var daylight := (sin((day_clock - 0.25) * TAU) + 1.0) * 0.5
@@ -924,6 +1076,12 @@ func _draw_inventory_panel() -> void:
         farm_inventory.count(&"seed_carrot") if farm_inventory != null else 0,
         farm_inventory.count(&"carrot") if farm_inventory != null else 0,
         farming_system.plots.size() if farming_system != null else 0
+    ], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c9dcae"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 460), "OVOS: %d  LEITE: %d  FENO: %d  GRÃOS: %d" % [
+        farm_inventory.count(&"egg") if farm_inventory != null else 0,
+        farm_inventory.count(&"milk") if farm_inventory != null else 0,
+        farm_inventory.count(&"hay") if farm_inventory != null else 0,
+        farm_inventory.count(&"grain") if farm_inventory != null else 0
     ], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c9dcae"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
@@ -1129,6 +1287,7 @@ func _draw_touch_controls() -> void:
     _draw_action_button(ATTACK_CENTER, "ATACAR")
     _draw_action_button(CRAFT_CENTER, "CRIAR")
     _draw_action_button(FARM_CENTER, "FAZENDA")
+    _draw_action_button(ANIMAL_CENTER, "ANIMAL")
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
     draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
     var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
