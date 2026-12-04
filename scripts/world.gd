@@ -367,6 +367,7 @@ func _attack_nearest_target() -> void:
             _show_message(("Machadada " if is_tree else "Picaretada ") + str(hits) + "/" + str(required))
         else:
             node_hits.erase(target)
+            harvested_chunk_positions.append(target)
             if kind == "tree":
                 var felled_tree_chunk: Dictionary = loaded_chunks[target_chunk]
                 felled_tree_chunk["trees"].remove_at(target_index)
