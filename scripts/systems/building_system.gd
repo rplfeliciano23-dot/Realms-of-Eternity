@@ -5,6 +5,37 @@ extends RefCounted
 signal block_changed(tile: Vector2i)
 
 var placed_blocks: Dictionary = {}
+var blueprints: Dictionary = {}
+
+func plan(block_id: StringName, tile: Vector2i) -> bool:
+    if WFContentCatalog.block(block_id).is_empty() or placed_blocks.has(tile) or blueprints.has(tile):
+        return false
+    blueprints[tile] = block_id
+    block_changed.emit(tile)
+    return true
+
+func construct(tile: Vector2i, bag: Inventory) -> bool:
+    if not blueprints.has(tile):
+        return false
+    var block_id := StringName(str(blueprints[tile]))
+    var cost: Dictionary = WFContentCatalog.block(block_id).get("cost", {})
+    if not bag.has_all(cost) or not bag.remove_all(cost):
+        return false
+    placed_blocks[tile] = block_id
+    blueprints.erase(tile)
+    block_changed.emit(tile)
+    return true
+
+func nearest_blueprint(world_position: Vector2, max_distance: float = 110.0) -> Vector2i:
+    var result := Vector2i(2147483647, 2147483647)
+    var best := max_distance
+    for tile in blueprints:
+        var center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+        var distance := world_position.distance_to(center)
+        if distance < best:
+            best = distance
+            result = tile
+    return result
 
 func can_place(block_id: StringName, tile: Vector2i, bag: Inventory) -> bool:
     var block_data := WFContentCatalog.block(block_id)
@@ -41,10 +72,14 @@ func to_save() -> Dictionary:
     var saved: Array[Dictionary] = []
     for tile in placed_blocks:
         saved.append({"tile": [tile.x, tile.y], "block_id": String(placed_blocks[tile])})
-    return {"blocks": saved}
+    var saved_blueprints: Array[Dictionary] = []
+    for tile in blueprints:
+        saved_blueprints.append({"tile": [tile.x, tile.y], "block_id": String(blueprints[tile])})
+    return {"blocks": saved, "blueprints": saved_blueprints}
 
 func load_save(data: Dictionary) -> void:
     placed_blocks.clear()
+    blueprints.clear()
     for value in data.get("blocks", []):
         if not value is Dictionary:
             continue
@@ -55,3 +90,13 @@ func load_save(data: Dictionary) -> void:
         var block_id := StringName(str(value.get("block_id", "")))
         if not WFContentCatalog.block(block_id).is_empty():
             placed_blocks[tile] = block_id
+    for value in data.get("blueprints", []):
+        if not value is Dictionary:
+            continue
+        var tile_data: Array = value.get("tile", [0, 0])
+        if tile_data.size() < 2:
+            continue
+        var tile := Vector2i(int(tile_data[0]), int(tile_data[1]))
+        var block_id := StringName(str(value.get("block_id", "")))
+        if not WFContentCatalog.block(block_id).is_empty() and not placed_blocks.has(tile):
+            blueprints[tile] = block_id

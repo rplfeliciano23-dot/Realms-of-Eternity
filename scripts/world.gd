@@ -30,7 +30,7 @@ const FARM_CENTER := Vector2(735.0, 405.0)
 const ANIMAL_CENTER := Vector2(735.0, 315.0)
 const BUILD_CENTER := Vector2(735.0, 225.0)
 const ACTION_RADIUS := 38.0
-const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 300.0)
+const INVENTORY_PANEL := Rect2(155.0, 55.0, 650.0, 430.0)
 const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
@@ -69,6 +69,9 @@ var farming_system: Variant
 var farm_inventory: Variant
 var animal_system: Variant
 var building_system: Variant
+var construction_mode := false
+var selected_build_piece: StringName = &"foundation_stone"
+var selected_inventory_item: StringName = &""
 
 var harvest_trees: Array[Vector2] = [
     Vector2(255, 220), Vector2(585, 165), Vector2(900, 75)
@@ -224,11 +227,34 @@ func _input(event: InputEvent) -> void:
 
 func _handle_action_touch(pos: Vector2) -> void:
     if inventory_open:
-        if not INVENTORY_PANEL.has_point(pos) or Rect2(620.0, 145.0, 78.0, 52.0).has_point(pos):
-            inventory_open = false
-            queue_redraw()
+        _handle_inventory_touch(pos)
         return
 
+    if construction_mode:
+        if pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
+            _construct_nearest_blueprint()
+            return
+        if Rect2(850.0, 94.0, 78.0, 28.0).has_point(pos) or pos.distance_to(BUILD_CENTER) <= ACTION_RADIUS:
+            construction_mode = false
+            _show_message("Modo de construção encerrado.")
+            queue_redraw()
+            return
+        if Rect2(690.0, 92.0, 250.0, 300.0).has_point(pos):
+            _handle_build_menu_touch(pos)
+            return
+        if pos.x < 180.0 or pos.x > 690.0 or pos.y < 135.0 or pos.y > 465.0 or pos.distance_to(JOY_CENTER) <= 100.0:
+            return
+        _place_blueprint_at(pos + camera_offset)
+        return
+
+    if pos.y >= 477.0 and pos.y <= 515.0 and pos.x >= 300.0 and pos.x <= 669.0:
+        var hotbar_ids: Array = farm_inventory.to_dict().keys() if farm_inventory != null else []
+        hotbar_ids.sort()
+        var hotbar_slot := clampi(floori((pos.x - 300.0) / 41.0), 0, 8)
+        if hotbar_slot < hotbar_ids.size():
+            selected_inventory_item = StringName(str(hotbar_ids[hotbar_slot]))
+            queue_redraw()
+        return
     if pos.distance_to(INVENTORY_CENTER) <= ACTION_RADIUS:
         inventory_open = true
         queue_redraw()
@@ -639,26 +665,68 @@ func _setup_farming() -> void:
 
 
 func _build_shelter() -> void:
-    if building_system == null or farm_inventory == null:
-        _show_message("Sistema de construção indisponível.")
+    construction_mode = true
+    _show_message("Escolha uma peça no menu e toque no terreno para desenhar o projeto.")
+    queue_redraw()
+
+func _handle_inventory_touch(pos: Vector2) -> void:
+    if Rect2(720.0, 68.0, 70.0, 42.0).has_point(pos):
+        inventory_open = false
+        queue_redraw()
         return
-    var build_direction := player_facing.normalized()
-    if build_direction.length_squared() < 0.01:
-        build_direction = Vector2.DOWN
-    var target_position := player_position + build_direction * 96.0
-    var tile := Vector2i(roundi(target_position.x / 48.0), roundi(target_position.y / 48.0))
-    var tile_center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
-    if _is_position_blocked(tile_center):
-        _show_message("Esse terreno está ocupado. Escolha outro local.")
+    if farm_inventory == null:
         return
-    if building_system.place(&"basic_shelter", tile, farm_inventory):
-        wood = farm_inventory.count(&"wood")
-        stone = farm_inventory.count(&"stone")
-        _show_message("Primeiro abrigo construído! Sua moradia agora é sua.")
+    var ids: Array = farm_inventory.to_dict().keys()
+    ids.sort()
+    if Rect2(180.0, 135.0, 390.0, 270.0).has_point(pos):
+        var column := clampi(floori((pos.x - 190.0) / 62.0), 0, 5)
+        var row := clampi(floori((pos.y - 145.0) / 65.0), 0, 3)
+        var index := row * 6 + column
+        if index < ids.size():
+            selected_inventory_item = StringName(str(ids[index]))
+            _show_message(String(WFContentCatalog.items().get(selected_inventory_item, {}).get("name", selected_inventory_item)))
+    queue_redraw()
+
+func _place_blueprint_at(world_position: Vector2) -> void:
+    if building_system == null:
+        return
+    var tile := Vector2i(floori(world_position.x / 48.0), floori(world_position.y / 48.0))
+    var center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+    if center.distance_to(player_position) > 240.0 or _is_position_blocked(center):
+        _show_message("Escolha um espaço livre mais próximo.")
+        return
+    if building_system.plan(selected_build_piece, tile):
+        _show_message("Projeto marcado. Leve os materiais até aqui e toque PEGAR para construir.")
         _save_game(false)
     else:
-        _show_message("Abrigo: precisa de 12 madeiras e 4 pedras. Colete e tente novamente.")
+        _show_message("Não foi possível marcar essa peça.")
     queue_redraw()
+
+func _handle_build_menu_touch(pos: Vector2) -> void:
+    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence"]
+    var index := clampi(floori((pos.y - 126.0) / 43.0), 0, options.size() - 1)
+    selected_build_piece = options[index]
+    var data := WFContentCatalog.block(selected_build_piece)
+    _show_message("Selecionado: " + String(data.get("name", selected_build_piece)))
+    queue_redraw()
+
+func _construct_nearest_blueprint() -> void:
+    if building_system == null or farm_inventory == null:
+        return
+    var tile := building_system.nearest_blueprint(player_position, 120.0)
+    if tile.x == 2147483647:
+        _show_message("Nenhum projeto próximo. Marque peças no terreno primeiro.")
+        return
+    var block_id := StringName(str(building_system.blueprints[tile]))
+    if building_system.construct(tile, farm_inventory):
+        wood = farm_inventory.count(&"wood")
+        stone = farm_inventory.count(&"stone")
+        _show_message("Peça construída: " + String(WFContentCatalog.block(block_id).get("name", block_id)))
+        _save_game(false)
+    else:
+        _show_message("Materiais insuficientes: " + str(WFContentCatalog.block(block_id).get("cost", {})))
+    queue_redraw()
+
 
 
 func _farm_action() -> void:
@@ -1060,7 +1128,11 @@ func _draw_sorted_world_objects() -> void:
         for tile in building_system.placed_blocks:
             var building_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
             if _position_is_visible(building_position):
-                objects.append({"kind": "shelter", "position": building_position})
+                objects.append({"kind": "building_piece", "position": building_position, "block_id": StringName(str(building_system.placed_blocks[tile]))})
+        for tile in building_system.blueprints:
+            var blueprint_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            if _position_is_visible(blueprint_position):
+                objects.append({"kind": "blueprint", "position": blueprint_position, "block_id": StringName(str(building_system.blueprints[tile]))})
     for p in campfires:
         if _position_is_visible(p):
             objects.append({"kind": "fire", "position": p})
@@ -1090,6 +1162,10 @@ func _draw_sorted_world_objects() -> void:
                 _draw_campfire(p)
             "shelter":
                 _draw_basic_shelter(p)
+            "building_piece":
+                _draw_building_piece(p, StringName(str(item.get("block_id", ""))), false)
+            "blueprint":
+                _draw_building_piece(p, StringName(str(item.get("block_id", ""))), true)
             "animal":
                 _draw_animal(p, item["animal"])
             "player":
@@ -1131,6 +1207,40 @@ func _draw_basic_shelter(p: Vector2) -> void:
     draw_line(p + Vector2(31, -28), p + Vector2(31, 3), Color("#d5a16b"), 2.0, true)
 
 
+func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool) -> void:
+    var alpha := 0.42 if ghost else 1.0
+    var base := Rect2(p + Vector2(-22, -20), Vector2(44, 40))
+    match block_id:
+        &"foundation_stone":
+            draw_rect(base, Color(0.43, 0.47, 0.43, alpha))
+            draw_rect(Rect2(base.position + Vector2(3, 3), base.size - Vector2(6, 6)), Color(0.62, 0.65, 0.58, alpha), false, 2.0)
+            draw_line(p + Vector2(-18, -4), p + Vector2(18, -4), Color(0.30, 0.34, 0.31, alpha), 2.0)
+        &"wall_wood":
+            draw_rect(Rect2(p + Vector2(-21, -33), Vector2(42, 54)), Color(0.47, 0.29, 0.16, alpha))
+            for y in [-24.0, -12.0, 0.0, 12.0]:
+                draw_line(p + Vector2(-19, y), p + Vector2(19, y), Color(0.72, 0.49, 0.27, alpha), 3.0)
+        &"door_wood":
+            draw_rect(Rect2(p + Vector2(-16, -35), Vector2(32, 55)), Color(0.35, 0.21, 0.13, alpha))
+            draw_rect(Rect2(p + Vector2(-12, -31), Vector2(24, 48)), Color(0.61, 0.39, 0.22, alpha), false, 3.0)
+            draw_circle(p + Vector2(7, -7), 2.0, Color(0.91, 0.75, 0.43, alpha))
+        &"window_wood":
+            draw_rect(Rect2(p + Vector2(-21, -28), Vector2(42, 38)), Color(0.42, 0.27, 0.17, alpha))
+            draw_rect(Rect2(p + Vector2(-13, -21), Vector2(26, 24)), Color(0.43, 0.72, 0.79, alpha))
+            draw_line(p + Vector2(0, -21), p + Vector2(0, 3), Color(0.83, 0.76, 0.57, alpha), 3.0)
+        &"roof_wood":
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-27, -5), p + Vector2(0, -35), p + Vector2(27, -5), p + Vector2(22, 5), p + Vector2(-22, 5)]), Color(0.31, 0.22, 0.16, alpha))
+            draw_line(p + Vector2(-22, -7), p + Vector2(0, -30), Color(0.69, 0.45, 0.25, alpha), 3.0)
+            draw_line(p + Vector2(0, -30), p + Vector2(22, -7), Color(0.69, 0.45, 0.25, alpha), 3.0)
+        &"fence":
+            draw_line(p + Vector2(-21, -6), p + Vector2(21, -6), Color(0.52, 0.34, 0.19, alpha), 5.0)
+            draw_line(p + Vector2(-21, 8), p + Vector2(21, 8), Color(0.68, 0.46, 0.26, alpha), 4.0)
+            for x in [-17.0, 0.0, 17.0]:
+                draw_rect(Rect2(p + Vector2(x - 3, -19), Vector2(6, 35)), Color(0.56, 0.37, 0.22, alpha))
+        _:
+            _draw_basic_shelter(p)
+    if ghost:
+        draw_rect(base, Color(0.72, 0.88, 0.72, 0.42), false, 2.0)
+
 func _draw_campfire(p: Vector2) -> void:
     draw_circle(p + Vector2(0, -10), 82, Color(1.0, 0.43, 0.10, 0.045))
     draw_circle(p + Vector2(0, -10), 56, Color(1.0, 0.52, 0.13, 0.075))
@@ -1138,38 +1248,69 @@ func _draw_campfire(p: Vector2) -> void:
     _draw_atlas_sprite(p, Vector2(512, 256), Vector2(72, 78), Vector2(0, -8))
 
 func _draw_inventory_panel() -> void:
-    draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.015, 0.025, 0.02, 0.62))
+    draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.015, 0.025, 0.02, 0.72))
     draw_rect(INVENTORY_PANEL, Color("#29382b"))
     draw_rect(INVENTORY_PANEL, Color("#d8c69b"), false, 4.0)
-    draw_string(ThemeDB.fallback_font, Vector2(285, 184), "INVENTÁRIO", HORIZONTAL_ALIGNMENT_LEFT, -1, 27, Color("#f4e8c9"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 211), "RECURSOS COLETADOS", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b9c9a5"))
-    draw_rect(Rect2(282, 229, 396, 1), Color("#71836a"))
-    draw_circle(Vector2(310, 270), 13, Color("#9a7048"))
-    draw_string(ThemeDB.fallback_font, Vector2(340, 276), "MADEIRA", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#f4e8c9"))
-    draw_string(ThemeDB.fallback_font, Vector2(625, 276), str(wood), HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color("#f2d39b"))
-    draw_circle(Vector2(310, 319), 13, Color("#9aa39a"))
-    draw_string(ThemeDB.fallback_font, Vector2(340, 325), "PEDRA", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#f4e8c9"))
-    draw_string(ThemeDB.fallback_font, Vector2(625, 325), str(stone), HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color("#d4ddd0"))
-    draw_circle(Vector2(310, 365), 10, Color("#d65b4c"))
-    draw_string(ThemeDB.fallback_font, Vector2(340, 371), "FRUTAS / CARNE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
-    draw_string(ThemeDB.fallback_font, Vector2(625, 371), str(berries) + " / " + str(meat), HORIZONTAL_ALIGNMENT_RIGHT, -1, 18, Color("#f2d39b"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 394), "GRAVETOS: " + str(sticks) + "  PEDRINHAS: " + str(loose_stones), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 416), "MACHADO: " + ("SIM" if has_axe else "NÃO") + "  PICARETA: " + ("SIM" if has_pickaxe else "NÃO"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 438), "SEMENTES: %d  CENOURAS: %d  CANTEIROS: %d" % [
-        farm_inventory.count(&"seed_carrot") if farm_inventory != null else 0,
-        farm_inventory.count(&"carrot") if farm_inventory != null else 0,
-        farming_system.plots.size() if farming_system != null else 0
-    ], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c9dcae"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 460), "OVOS: %d  LEITE: %d  FENO: %d  GRÃOS: %d" % [
-        farm_inventory.count(&"egg") if farm_inventory != null else 0,
-        farm_inventory.count(&"milk") if farm_inventory != null else 0,
-        farm_inventory.count(&"hay") if farm_inventory != null else 0,
-        farm_inventory.count(&"grain") if farm_inventory != null else 0
-    ], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c9dcae"))
-    draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
-    draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
-    draw_string(ThemeDB.fallback_font, Vector2(640, 178), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
-    draw_string(ThemeDB.fallback_font, Vector2(285, 370), "Toque fora do painel ou em FECHAR para voltar.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c4cfb8"))
+    draw_string(ThemeDB.fallback_font, Vector2(185, 95), "MOCHILA", HORIZONTAL_ALIGNMENT_LEFT, -1, 25, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(185, 117), "Grade de itens • pilhas de até 99", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b9c9a5"))
+    draw_rect(Rect2(180, 135, 390, 270), Color("#1c291f"))
+    var ids: Array = farm_inventory.to_dict().keys() if farm_inventory != null else []
+    ids.sort()
+    for slot in range(24):
+        var column := slot % 6
+        var row := floori(float(slot) / 6.0)
+        var rect := Rect2(185.0 + float(column) * 62.0, 140.0 + float(row) * 65.0, 56.0, 58.0)
+        draw_rect(rect, Color("#394b3b"))
+        var selected := slot < ids.size() and StringName(str(ids[slot])) == selected_inventory_item
+        draw_rect(rect, Color("#e8d7ad") if selected else Color("#71836a"), false, 2.0)
+        if slot < ids.size():
+            var item_id := StringName(str(ids[slot]))
+            var item_name := String(WFContentCatalog.items().get(item_id, {}).get("name", item_id))
+            draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, 22), item_name.substr(0, 8), HORIZONTAL_ALIGNMENT_LEFT, 49, 10, Color("#f4e8c9"))
+            draw_string(ThemeDB.fallback_font, rect.position + Vector2(44, 51), str(farm_inventory.count(item_id)), HORIZONTAL_ALIGNMENT_RIGHT, 42, 12, Color("#f2d39b"))
+    draw_rect(Rect2(590, 135, 195, 270), Color("#202e23"))
+    draw_string(ThemeDB.fallback_font, Vector2(605, 165), "ITEM SELECIONADO", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#b9c9a5"))
+    if farm_inventory != null and selected_inventory_item != &"":
+        var selected_name := String(WFContentCatalog.items().get(selected_inventory_item, {}).get("name", selected_inventory_item))
+        draw_string(ThemeDB.fallback_font, Vector2(605, 205), selected_name, HORIZONTAL_ALIGNMENT_LEFT, 165, 17, Color("#f4e8c9"))
+        draw_string(ThemeDB.fallback_font, Vector2(605, 235), "Quantidade: " + str(farm_inventory.count(selected_inventory_item)), HORIZONTAL_ALIGNMENT_LEFT, 165, 13, Color("#d9dfc8"))
+    else:
+        draw_string(ThemeDB.fallback_font, Vector2(605, 205), "Nenhum", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(605, 300), "Toque em um espaço para", HORIZONTAL_ALIGNMENT_LEFT, 170, 12, Color("#c9dcae"))
+    draw_string(ThemeDB.fallback_font, Vector2(605, 319), "selecionar o item.", HORIZONTAL_ALIGNMENT_LEFT, 170, 12, Color("#c9dcae"))
+    draw_rect(Rect2(720, 68, 70, 42), Color("#72513b"))
+    draw_rect(Rect2(720, 68, 70, 42), Color("#e6d4ad"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(730, 95), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#fff4d7"))
+
+func _draw_build_menu() -> void:
+    draw_rect(Rect2(690, 92, 250, 300), Color(0.035, 0.055, 0.035, 0.94))
+    draw_rect(Rect2(690, 92, 250, 300), Color("#d8c69b"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(706, 116), "PROJETO DA CASA", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(850, 114), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#f2d39b"))
+    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence"]
+    for i in range(options.size()):
+        var id := options[i]
+        var data := WFContentCatalog.block(id)
+        var y := 126.0 + float(i) * 43.0
+        var selected := selected_build_piece == id
+        draw_rect(Rect2(702, y, 226, 38), Color("#536c4d") if selected else Color("#303f32"))
+        draw_rect(Rect2(702, y, 226, 38), Color("#e8d7ad") if selected else Color("#71836a"), false, 1.5)
+        draw_string(ThemeDB.fallback_font, Vector2(712, y + 16), String(data.get("name", id)), HORIZONTAL_ALIGNMENT_LEFT, 205, 12, Color("#fff4d7"))
+        draw_string(ThemeDB.fallback_font, Vector2(712, y + 32), "Custo: " + str(data.get("cost", {})), HORIZONTAL_ALIGNMENT_LEFT, 205, 10, Color("#d8d0b5"))
+    draw_string(ThemeDB.fallback_font, Vector2(702, 382), "PEGAR: entregar materiais", HORIZONTAL_ALIGNMENT_LEFT, 230, 11, Color("#f2d39b"))
+
+func _draw_hotbar() -> void:
+    var ids: Array = farm_inventory.to_dict().keys() if farm_inventory != null else []
+    ids.sort()
+    for slot in range(9):
+        var rect := Rect2(300.0 + float(slot) * 41.0, 477.0, 38.0, 38.0)
+        draw_rect(rect, Color("#29382b"))
+        var selected := slot < ids.size() and StringName(str(ids[slot])) == selected_inventory_item
+        draw_rect(rect, Color("#e8d7ad") if selected else Color("#71836a"), false, 2.0)
+        if slot < ids.size():
+            var item_id := StringName(str(ids[slot]))
+            draw_string(ThemeDB.fallback_font, rect.position + Vector2(4, 15), String(item_id).substr(0, 4), HORIZONTAL_ALIGNMENT_LEFT, 32, 9, Color("#f4e8c9"))
+            draw_string(ThemeDB.fallback_font, rect.position + Vector2(22, 34), str(farm_inventory.count(item_id)), HORIZONTAL_ALIGNMENT_RIGHT, 14, 10, Color("#f2d39b"))
 
 func _draw_action_button(center: Vector2, caption: String) -> void:
     draw_circle(center, ACTION_RADIUS, Color(0.07, 0.12, 0.08, 0.88))
@@ -1371,13 +1512,14 @@ func _draw_touch_controls() -> void:
     _draw_action_button(CRAFT_CENTER, "CRIAR")
     _draw_action_button(FARM_CENTER, "FAZENDA")
     _draw_action_button(ANIMAL_CENTER, "ANIMAL")
-    _draw_action_button(BUILD_CENTER, "ABRIGO")
+    _draw_action_button(BUILD_CENTER, "OBRA" if construction_mode else "CONSTRUIR")
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
     draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
     var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
     draw_circle(knob_pos, 23, Color(0.88, 0.86, 0.72, 0.78))
     draw_arc(knob_pos, 23, 0.0, TAU, 32, Color("#f5edcf"), 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(185, 438), "TOQUE E ARRASTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2ead4"))
+    _draw_hotbar()
 
 func _draw_stick(p: Vector2) -> void:
     draw_line(p + Vector2(-7, 3), p + Vector2(7, -3), Color("#68452d"), 4.0, true)
@@ -1448,6 +1590,8 @@ func _draw_hud() -> void:
 
     if inventory_open:
         _draw_inventory_panel()
+    if construction_mode:
+        _draw_build_menu()
 
     if message_time > 0.0 and message != "":
         var message_width := minf(620.0, maxf(260.0, float(message.length()) * 9.0 + 36.0))

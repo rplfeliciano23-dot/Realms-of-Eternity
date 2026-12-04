@@ -61,6 +61,32 @@ func _run_tests() -> void:
     restored_buildings.load_save(saved_buildings)
     if not _check(restored_buildings.block_at(shelter_tile) == &"basic_shelter", "persistencia do abrigo"):
         return
+    bag.add(&"wood", 5)
+    var blueprint_tile := Vector2i(8, 8)
+    if not _check(restored_buildings.plan(&"window_wood", blueprint_tile), "marcar projeto de janela"):
+        return
+    if not _check(not restored_buildings.construct(blueprint_tile, bag), "projeto exige materiais antes da obra"):
+        return
+    var saved_blueprints := restored_buildings.to_save()
+    var loaded_blueprints := WFBuildingSystem.new()
+    loaded_blueprints.load_save(saved_blueprints)
+    if not _check(loaded_blueprints.blueprints.has(blueprint_tile), "persistencia da planta da casa"):
+        return
+    bag.add(&"glass", 2)
+    if not _check(loaded_blueprints.construct(blueprint_tile, bag), "construir janela após entregar materiais"):
+        return
+    if not _check(loaded_blueprints.block_at(blueprint_tile) == &"window_wood", "janela concluida na estrutura"):
+        return
+    var wall_tile := Vector2i(9, 8)
+    if not _check(loaded_blueprints.plan(&"wall_wood", wall_tile), "planejar parede"):
+        return
+    if not _check(loaded_blueprints.construct(wall_tile, bag), "construir parede com materiais"):
+        return
+    var fence_tile := Vector2i(10, 8)
+    if not _check(loaded_blueprints.plan(&"fence", fence_tile), "planejar cerca"):
+        return
+    if not _check(loaded_blueprints.construct(fence_tile, bag), "construir cerca"):
+        return
 
     var cooking_system := WFCookingSystem.new()
     if not _check(cooking_system.cook(&"cooked_chicken", bag, &"campfire"), "cozinhar frango"):
