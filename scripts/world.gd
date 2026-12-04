@@ -250,44 +250,6 @@ func _collect_nearest() -> void:
             if d < nearest_distance:
                 nearest_distance = d; target_kind = "loose_stone"; target_position = p; target_index = i; target_chunk = coord
 
-    # Recursos do cenário inicial continuam compatíveis com o protótipo.
-    for i in range(harvest_trees.size()):
-        var distance := player_position.distance_to(harvest_trees[i])
-        if distance < nearest_distance:
-            nearest_distance = distance
-            target_kind = "legacy_tree"
-            target_position = harvest_trees[i]
-            target_index = i
-    for i in range(harvest_rocks.size()):
-        var legacy_rock_distance := player_position.distance_to(harvest_rocks[i])
-        if legacy_rock_distance < nearest_distance:
-            nearest_distance = legacy_rock_distance
-            target_kind = "legacy_rock"
-            target_position = harvest_rocks[i]
-            target_index = i
-
-    # Também permite colher árvores e pedras geradas nos chunks procedurais.
-    for coord in loaded_chunks.keys():
-        var chunk: Dictionary = loaded_chunks[coord]
-        for i in range(chunk["trees"].size()):
-            var tree_position: Vector2 = chunk["trees"][i]
-            var tree_distance := player_position.distance_to(tree_position)
-            if tree_distance < nearest_distance:
-                nearest_distance = tree_distance
-                target_kind = "chunk_tree"
-                target_position = tree_position
-                target_index = i
-                target_chunk = coord
-        for i in range(chunk["rocks"].size()):
-            var rock_position: Vector2 = chunk["rocks"][i]
-            var rock_distance := player_position.distance_to(rock_position)
-            if rock_distance < nearest_distance:
-                nearest_distance = rock_distance
-                target_kind = "chunk_rock"
-                target_position = rock_position
-                target_index = i
-                target_chunk = coord
-
     # Arbustos frutiferos dos chunks podem ser colhidos para obter alimento.
     for coord in loaded_chunks.keys():
         var bush_chunk: Dictionary = loaded_chunks[coord]
@@ -312,10 +274,14 @@ func _collect_nearest() -> void:
             stone_drops.remove_at(target_index); stone += 2; _show_message("Fragmentos coletados: +2 pedra")
         "loose_stick":
             var c: Dictionary = loaded_chunks[target_chunk]; c["loose_sticks"].remove_at(target_index); loaded_chunks[target_chunk] = c
-            sticks += 1; _show_message("Graveto coletado!")
+            sticks += 1
+            harvested_chunk_positions.append(target_position)
+            _show_message("Graveto coletado!")
         "loose_stone":
             var c: Dictionary = loaded_chunks[target_chunk]; c["loose_stones"].remove_at(target_index); loaded_chunks[target_chunk] = c
-            loose_stones += 1; _show_message("Pedrinha coletada!")
+            loose_stones += 1
+            harvested_chunk_positions.append(target_position)
+            _show_message("Pedrinha coletada!")
         "chunk_bush":
             var bush_data: Dictionary = loaded_chunks[target_chunk]; bush_data["bushes"].remove_at(target_index); loaded_chunks[target_chunk] = bush_data
             berries += 3; harvested_chunk_positions.append(target_position); _show_message("+3 frutas")
