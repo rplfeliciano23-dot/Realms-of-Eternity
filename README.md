@@ -25,3 +25,8 @@ A arte usa vetores escaláveis com sombreamento, contornos orgânicos e detalhes
 - Renderer Compatibility / OpenGL ES
 - Android em orientação horizontal
 - Resolução lógica: 960 × 540
+
+
+## Sistemas 2.5D em desenvolvimento
+
+A branch de integração também preserva o streaming procedural por chunks, cinco biomas, fauna que reage à proximidade do jogador, inventário básico e ordenação dos objetos pelo eixo Y. A camada visual HD usa um atlas SVG compartilhado e uma textura de grama repetível, sem remover os sistemas de jogo existentes. Consulte `docs/2_5d_visual_pipeline.md` para o pipeline e os limites da integração.
