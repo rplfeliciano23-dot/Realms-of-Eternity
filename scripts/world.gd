@@ -778,3 +778,34 @@ func paint_oval(rect: Rect2, color: Color) -> void:
         var angle: float = TAU * float(i) / 32.0
         points.append(center + Vector2(cos(angle) * radii.x, sin(angle) * radii.y))
     draw_colored_polygon(points, color)
+
+func _draw_hud() -> void:
+    # Painel superior de sobrevivencia: compacto para telas de celular.
+    draw_rect(Rect2(20, 18, 300, 112), Color(0.035, 0.065, 0.045, 0.82))
+    draw_rect(Rect2(20, 18, 300, 112), Color("#c8b98f"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(36, 44), "WILD FRONTIER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(36, 67), "DIA " + str(day_number) + "  •  " + _day_phase_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#d8d0b5"))
+
+    draw_string(ThemeDB.fallback_font, Vector2(36, 91), "FOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
+    draw_rect(Rect2(92, 80, 205, 12), Color("#252d25"))
+    draw_rect(Rect2(92, 80, 205 * hunger / 100.0, 12), Color("#d69b4c"))
+    draw_string(ThemeDB.fallback_font, Vector2(36, 117), "SEDE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
+    draw_rect(Rect2(92, 106, 205, 12), Color("#252d25"))
+    draw_rect(Rect2(92, 106, 205 * thirst / 100.0, 12), Color("#62a9c5"))
+
+    # Recursos ficam no canto superior direito, sem cobrir os controles touch.
+    draw_rect(Rect2(735, 18, 205, 66), Color(0.035, 0.065, 0.045, 0.82))
+    draw_rect(Rect2(735, 18, 205, 66), Color("#c8b98f"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(750, 43), "MADEIRA: " + str(wood), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e4bd8c"))
+    draw_string(ThemeDB.fallback_font, Vector2(750, 68), "PEDRA: " + str(stone), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#d4ddd0"))
+
+    if inventory_open:
+        _draw_inventory_panel()
+
+    if message_time > 0.0 and message != "":
+        var message_width := minf(620.0, maxf(260.0, float(message.length()) * 9.0 + 36.0))
+        var message_rect := Rect2((WORLD_SIZE.x - message_width) * 0.5, 145, message_width, 42)
+        draw_rect(message_rect, Color(0.035, 0.055, 0.035, 0.88))
+        draw_rect(message_rect, Color("#d8c69b"), false, 2.0)
+        draw_string(ThemeDB.fallback_font, Vector2(message_rect.position.x + 16, 172), message, HORIZONTAL_ALIGNMENT_LEFT, message_width - 28, 15, Color("#fff4d7"))
+
