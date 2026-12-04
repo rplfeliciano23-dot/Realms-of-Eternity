@@ -690,7 +690,7 @@ func _handle_inventory_touch(pos: Vector2) -> void:
 func _place_blueprint_at(world_position: Vector2) -> void:
     if building_system == null:
         return
-    var tile := Vector2i(floori(world_position.x / 48.0), floori(world_position.y / 48.0))
+    var tile: Vector2i = Vector2i(floori(world_position.x / 48.0), floori(world_position.y / 48.0))
     var center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
     if center.distance_to(player_position) > 240.0 or _is_position_blocked(center):
         _show_message("Escolha um espaço livre mais próximo.")
