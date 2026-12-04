@@ -1998,6 +1998,30 @@ func _draw_player(p: Vector2) -> void:
             var trail_start: Vector2 = draw_position - player_dash_direction * (13.0 + float(trail_index) * 8.0)
             draw_line(trail_start, trail_start - player_dash_direction * 14.0, Color(0.84, 0.91, 0.78, 0.30 - float(trail_index) * 0.07), 3.0, true)
     var hero_size := Vector2(48.0, 62.0)
+    var stride := sin(player_walk_phase) * player_walk_blend
+    var leg_swing := stride * 5.2
+    var leg_lift := absf(cos(player_walk_phase)) * 2.0 * player_walk_blend
+    var left_hip := draw_position + Vector2(-3.1, -4.5)
+    var right_hip := draw_position + Vector2(3.1, -4.5)
+    var left_knee := left_hip + Vector2(-leg_swing * 0.42, 5.0 - leg_lift * 0.35)
+    var right_knee := right_hip + Vector2(leg_swing * 0.42, 5.0 - (2.0 - leg_lift) * 0.35)
+    var left_foot := left_hip + Vector2(-leg_swing, 12.0 - leg_lift)
+    var right_foot := right_hip + Vector2(leg_swing, 12.0 - (2.0 - leg_lift))
+    if facing.x < -0.25:
+        left_knee.x = left_hip.x + leg_swing * 0.42
+        right_knee.x = right_hip.x - leg_swing * 0.42
+        left_foot.x = left_hip.x + leg_swing
+        right_foot.x = right_hip.x - leg_swing
+    elif facing.x > 0.25:
+        left_knee.x = left_hip.x - leg_swing * 0.42
+        right_knee.x = right_hip.x + leg_swing * 0.42
+        left_foot.x = left_hip.x - leg_swing
+        right_foot.x = right_hip.x + leg_swing
+    # Pernas e botas animadas são desenhadas antes do tronco, sem formas duplicadas.
+    _draw_player_limb(left_hip, left_knee, left_foot, Color("#536347"), Color("#293a30"), Color("#9eaa78"), 4.8, 4.0)
+    _draw_player_limb(right_hip, right_knee, right_foot, Color("#43513d"), Color("#293a30"), Color("#84956a"), 4.8, 4.0)
+    draw_line(left_foot + Vector2(-2.0, 1.0), left_foot + Vector2(3.0, 1.0), Color("#49372b"), 4.0, true)
+    draw_line(right_foot + Vector2(-2.0, 1.0), right_foot + Vector2(3.0, 1.0), Color("#49372b"), 4.0, true)
     if facing.x < -0.25:
         draw_set_transform(draw_position, 0.0, Vector2(-1.0, 1.0))
         draw_texture_rect(HERO_TEXTURE, Rect2(Vector2(-hero_size.x * 0.5, -hero_size.y * 0.72), hero_size), false)

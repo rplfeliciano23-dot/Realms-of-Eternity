@@ -6,10 +6,7 @@
 <path d="M72 96q-21 10-22 49l10 48q15 12 35 3l7-83Z" fill="url(#leather)" stroke="#392c25" stroke-width="7"/>
 <path d="M61 103q-5-28 20-32 23-2 27 25l-6 18-36 7Z" fill="#c19a69" stroke="#5b402e" stroke-width="6"/>
 <path d="M65 93q16-14 33 0m-32 12 30 2" fill="none" stroke="#e0bd86" stroke-width="5" stroke-linecap="round"/>
-<!-- legs and boots -->
-<path d="M91 166 83 202q4 14 23 13l18-37m14-11 9 40q12 12 27 1l-13-48Z" fill="#43513d" stroke="#293a30" stroke-width="7" stroke-linejoin="round"/>
-<path d="M80 203q15-8 28 3l-2 17-31 1q-9-10 5-21Zm58 0q16-8 27 2l8 18-31 0q-12-9-4-20Z" fill="#49372b" stroke="#2b2923" stroke-width="6"/>
-<path d="m80 214 22 0m40 0 20 0" stroke="#c09360" stroke-width="4" stroke-linecap="round"/>
+<!-- pernas animadas pelo motor, separadas do tronco -->
 <!-- torso -->
 <path d="M85 105q-13 11-12 35l10 37q42 19 86-1l8-37q-1-25-20-34l-26-9-26 6Z" fill="url(#cloth)" stroke="#2b4c39" stroke-width="8" stroke-linejoin="round"/>
 <path d="M94 116q-17 13-13 39l12 5 11-29m47-17q19 12 19 35l-11 14-10-34" fill="#b98b5b" stroke="#64482f" stroke-width="6"/>
