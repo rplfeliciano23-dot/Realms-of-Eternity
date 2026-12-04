@@ -1,16 +1,22 @@
 # Third-party notices
 
-## Godot Survival Core Lite
+## Pipalo Lite
 
-The original 3D prototype adapted logic modules from
-https://github.com/openclawaimac/godot-survival-core-lite
+The mobile touch-control addon in `addons/pipalo_lite/` is based on Pipalo Lite by PN Scripts.
 
-The upstream project declares its code under the MIT License and its included art/audio subset under CC0 1.0. Existing survival logic files are retained in this repository for reference and future 2D adaptation. The original 3D gatherable script extends Node3D and must not be attached to 2D scenes without porting.
+- Upstream: https://github.com/pnscripts/godot-pipalo-lite
+- Included upstream licence: `addons/pipalo_lite/LICENSE.md`
+- Licence: MIT
+- Copyright: (c) 2026 ПН СКРИПТС ЕООД (PN Scripts)
 
-## 2D art catalogue
+The addon source is included in this repository with its MIT licence. The WILD FRONTIER 2D project uses and adapts its virtual joystick, multi-touch action buttons, device detection and safe-area controls.
 
-https://github.com/Tiddybub/2d-assets is listed as a candidate source catalogue. No art or audio binaries from that repository have been copied into this project in this conversion commit. Each selected pack must retain its own SOURCE.md and license notice.
+## Game Base 2D
 
-## Original prototype graphics
+The movement, interaction and camera-feedback review also consulted the MIT-licensed Game Base 2D project:
 
-The current WILD FRONTIER 2D placeholder scenery is drawn procedurally in GDScript for this project.
+- Upstream: https://github.com/GuilhermeGSousa/game-base-2D
+- Licence: MIT
+- Copyright: (c) 2023 Guilherme Sousa
+
+No art pack or complete gameplay system from Game Base 2D is bundled in WILD FRONTIER 2D; its repository was used as a reference for implementation patterns.

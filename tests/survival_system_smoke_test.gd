@@ -77,6 +77,22 @@ func _run_tests() -> void:
         return
     if not _check(loaded_blueprints.block_at(blueprint_tile) == &"window_wood", "janela concluida na estrutura"):
         return
+    bag.add(&"wood", 8)
+    var door_test_tile: Vector2i = Vector2i(11, 8)
+    if not _check(loaded_blueprints.place(&"door_wood", door_test_tile, bag), "instalar porta interativa"):
+        return
+    if not _check(loaded_blueprints.toggle_door(door_test_tile), "abrir porta"):
+        return
+    if not _check(loaded_blueprints.is_door_open(door_test_tile), "porta aberta"):
+        return
+    var door_save: Dictionary = loaded_blueprints.to_save()
+    var restored_door_system := WFBuildingSystem.new()
+    restored_door_system.load_save(door_save)
+    if not _check(restored_door_system.is_door_open(door_test_tile), "salvar estado da porta"):
+        return
+    if not _check(restored_door_system.toggle_door(door_test_tile) and not restored_door_system.is_door_open(door_test_tile), "fechar porta após carregar"):
+        return
+
     var wall_tile := Vector2i(9, 8)
     if not _check(loaded_blueprints.plan(&"wall_wood", wall_tile), "planejar parede"):
         return
@@ -120,6 +136,13 @@ func _run_tests() -> void:
     damage_test.update(0.2, Vector2.ZERO, true, "forest")
     if not _check(damage_test.player_health < starting_health, "criatura causa dano ao jogador"):
         return
+    var dash_test := WFAdventureSystem.new(98765)
+    dash_test.add_enemy(&"forest_slime", Vector2(25.0, 0.0))
+    var dash_health_before: float = dash_test.player_health
+    dash_test.update(0.2, Vector2.ZERO, true, "forest", true)
+    if not _check(is_equal_approx(dash_test.player_health, dash_health_before), "esquiva evita dano durante o impulso"):
+        return
+
     var saved_adventure: Dictionary = damage_test.to_save()
     var restored_adventure := WFAdventureSystem.new(54321)
     restored_adventure.load_save(saved_adventure)
