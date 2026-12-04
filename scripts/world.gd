@@ -23,7 +23,7 @@ const COLLECT_CENTER := Vector2(850.0, 225.0)
 const ATTACK_CENTER := Vector2(850.0, 315.0)
 const CRAFT_CENTER := Vector2(850.0, 405.0)
 const ACTION_RADIUS := 38.0
-const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 260.0)
+const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 300.0)
 const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
@@ -232,23 +232,37 @@ func _collect_nearest() -> void:
     for i in range(wood_drops.size()):
         var wd := player_position.distance_to(wood_drops[i])
         if wd < nearest_distance:
-            nearest_distance = wd; target_kind = "wood_drop"; target_position = wood_drops[i]; target_index = i
+            nearest_distance = wd
+            target_kind = "wood_drop"
+            target_position = wood_drops[i]
+            target_index = i
     for i in range(stone_drops.size()):
         var sd := player_position.distance_to(stone_drops[i])
         if sd < nearest_distance:
-            nearest_distance = sd; target_kind = "stone_drop"; target_position = stone_drops[i]; target_index = i
+            nearest_distance = sd
+            target_kind = "stone_drop"
+            target_position = stone_drops[i]
+            target_index = i
     for coord in loaded_chunks.keys():
         var pickup_chunk: Dictionary = loaded_chunks[coord]
         for i in range(pickup_chunk["loose_sticks"].size()):
             var p: Vector2 = pickup_chunk["loose_sticks"][i]
             var d := player_position.distance_to(p)
             if d < nearest_distance:
-                nearest_distance = d; target_kind = "loose_stick"; target_position = p; target_index = i; target_chunk = coord
+                nearest_distance = d
+                target_kind = "loose_stick"
+                target_position = p
+                target_index = i
+                target_chunk = coord
         for i in range(pickup_chunk["loose_stones"].size()):
             var p: Vector2 = pickup_chunk["loose_stones"][i]
             var d := player_position.distance_to(p)
             if d < nearest_distance:
-                nearest_distance = d; target_kind = "loose_stone"; target_position = p; target_index = i; target_chunk = coord
+                nearest_distance = d
+                target_kind = "loose_stone"
+                target_position = p
+                target_index = i
+                target_chunk = coord
 
     # Arbustos frutiferos dos chunks podem ser colhidos para obter alimento.
     for coord in loaded_chunks.keys():
@@ -269,9 +283,13 @@ func _collect_nearest() -> void:
 
     match target_kind:
         "wood_drop":
-            wood_drops.remove_at(target_index); wood += 3; _show_message("Troncos coletados: +3 madeira")
+            wood_drops.remove_at(target_index)
+            wood += 3
+            _show_message("Troncos coletados: +3 madeira")
         "stone_drop":
-            stone_drops.remove_at(target_index); stone += 2; _show_message("Fragmentos coletados: +2 pedra")
+            stone_drops.remove_at(target_index)
+            stone += 2
+            _show_message("Fragmentos coletados: +2 pedra")
         "loose_stick":
             var c: Dictionary = loaded_chunks[target_chunk]; c["loose_sticks"].remove_at(target_index); loaded_chunks[target_chunk] = c
             sticks += 1
@@ -283,8 +301,12 @@ func _collect_nearest() -> void:
             harvested_chunk_positions.append(target_position)
             _show_message("Pedrinha coletada!")
         "chunk_bush":
-            var bush_data: Dictionary = loaded_chunks[target_chunk]; bush_data["bushes"].remove_at(target_index); loaded_chunks[target_chunk] = bush_data
-            berries += 3; harvested_chunk_positions.append(target_position); _show_message("+3 frutas")
+            var bush_data: Dictionary = loaded_chunks[target_chunk]
+            bush_data["bushes"].remove_at(target_index)
+            loaded_chunks[target_chunk] = bush_data
+            berries += 3
+            harvested_chunk_positions.append(target_position)
+            _show_message("+3 frutas")
         _:
             _show_message("Use ATACAR para derrubar árvores e quebrar rochas."); return
     _save_game(false)
@@ -346,9 +368,13 @@ func _attack_nearest_target() -> void:
         else:
             node_hits.erase(target)
             if kind == "tree":
-                var c: Dictionary = loaded_chunks[target_chunk]; c["trees"].remove_at(target_index); loaded_chunks[target_chunk] = c
+                var felled_tree_chunk: Dictionary = loaded_chunks[target_chunk]
+                felled_tree_chunk["trees"].remove_at(target_index)
+                loaded_chunks[target_chunk] = felled_tree_chunk
             elif kind == "rock":
-                var c: Dictionary = loaded_chunks[target_chunk]; c["rocks"].remove_at(target_index); loaded_chunks[target_chunk] = c
+                var broken_rock_chunk: Dictionary = loaded_chunks[target_chunk]
+                broken_rock_chunk["rocks"].remove_at(target_index)
+                loaded_chunks[target_chunk] = broken_rock_chunk
             elif kind == "legacy_tree":
                 harvest_trees.remove_at(target_index)
             else:
