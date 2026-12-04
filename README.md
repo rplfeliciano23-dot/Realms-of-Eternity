@@ -27,6 +27,10 @@ A arte usa vetores escaláveis com sombreamento, contornos orgânicos e detalhes
 - Resolução lógica: 960 × 540
 
 
+## Direção visual 2.5D
+
+O projeto está adotando uma apresentação 2.5D: controles e simulação continuam em 2D, enquanto os elementos recebem volume visual por sombras de contato, faces iluminadas, laterais com profundidade e leitura de planos. Nesta etapa, árvores, rochas, personagem e peças de construção receberam reforços de profundidade, mantendo a renderização leve e compatível com GL Compatibility em dispositivos móveis. A evolução seguinte é substituir gradualmente os desenhos provisórios por sprites HD com volume, materiais e iluminação coerentes.
+
 ## Melhorias de movimentação, água e interação
 
 - Movimento com resposta mais rápida, aceleração e desaceleração refinadas.
