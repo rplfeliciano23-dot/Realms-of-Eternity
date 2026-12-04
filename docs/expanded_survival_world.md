@@ -1,0 +1,72 @@
+# WILD FRONTIER 2D — expansão de sobrevivência e mundo
+
+Este documento transforma a direção criativa aprovada em um plano técnico executável. Terraria, Minecraft e Stardew Valley são referências de gênero e mecânicas; o jogo mantém personagens, arte, mundo, conteúdo e identidade próprios.
+
+## Pilares de design
+
+- Sobrevivência: vida, fome, sede, alimento preparado, abrigo e riscos ambientais.
+- Exploração: mundo por chunks, regiões, cavernas, rios, riachos, lagos, praias e oceanos.
+- Coleta e mineração: recursos no chão, árvores, rochas, minérios e ferramentas com progressão.
+- Vida rural: canteiros, sementes, irrigação, crescimento, colheita e animais de fazenda.
+- Criação e construção: receitas, blocos, paredes, pisos, cercas, portas, telhados e estações.
+- Progressão: materiais e equipamentos de qualidade crescente, sem retirar a liberdade de construir e explorar.
+
+## Conteúdo catalogado nesta etapa
+
+### Materiais e blocos
+
+O catálogo inclui terra, grama, areia, argila, fibras, madeira, pedra, granito, mármore, calcário, ardósia, cobre, ferro, prata, ouro, carvão, vidro, tijolos, couro, penas e lã.
+
+Os blocos de construção incluem variantes de troncos, tábuas, palha, terra, grama, areia, argila, pedra, pedregulho, granito, mármore, ardósia, calcário, tijolo, vidro, cercas, pisos, portas, telhados e muralhas.
+
+### Ferramentas e estações
+
+Machados, picaretas, enxadas, pá, foice, vara de pesca, martelo, serra e balde. Estações catalogadas: fogueira, bancada, fornalha, forno, defumador e moinho.
+
+### Agricultura
+
+Cenoura, batata, alface, tomate, cebola, abóbora, milho, trigo, arroz e morango. Cada cultura tem semente, item colhido, tempo de crescimento, rendimento, possibilidade de rebrota e estações adequadas.
+
+### Animais
+
+Galinha, pato, vaca, porco, ovelha e cabra. O catálogo define alimento, maturidade, produto periódico, rendimento de carne e subproduto. A galinha pode produzir ovos; vacas e cabras, leite; ovelhas, lã. O abate é tratado como ação de jogo não gráfica e gera os itens definidos para cada espécie.
+
+### Alimentos e processamento
+
+O catálogo inclui ovos, leite, carnes, peixes, frutas, verduras, legumes, trigo, farinha, pão, queijo, manteiga, bacon, linguiça, omelete, salada, sopa e alimentos preparados.
+
+## Sistemas novos
+
+- `addons/survival_core/content_catalog.gd`: definições centrais de itens, blocos, culturas, animais, biomas e receitas.
+- `scripts/systems/farming_system.gd`: canteiros, plantio, irrigação, crescimento por dia, colheita, rebrota e serialização.
+- `scripts/systems/animal_system.gd`: criação, alimentação, água, saúde, produção periódica, reprodução, coleta e rendimento não gráfico do abate.
+- `scripts/systems/building_system.gd`: colocação e remoção de blocos em grade com consumo e devolução de materiais.
+- `scripts/systems/cooking_system.gd`: receitas e processamento condicionados à estação de trabalho.
+- `scripts/systems/crafting_system.gd`: livro de receitas populado a partir do catálogo central.
+
+Os sistemas recebem uma instância de `Inventory` e possuem métodos `to_save()` / `load_save()` quando precisam persistir estado. Isso permite integrar as interfaces e o salvamento principal sem duplicar regras de inventário.
+
+## Mundo, biomas e água
+
+O gerador passa a reconhecer dez biomas: floresta, planícies, deserto, neve, pântano, selva tropical, montanhas, praia, oceano e costa. Cada chunk recebe recursos compatíveis com o bioma.
+
+A hidrografia inclui uma curva de rio e um curso de riacho gerados por funções determinísticas de coordenadas globais. Assim, os segmentos calculados em chunks vizinhos mantêm continuidade. Lagos continuam sendo pontos de água local. Oceano recebe terreno azul com ondulações; rios e riachos recebem margens e água desenhadas por segmento. Oceanos e cursos d'água são bloqueados pela colisão nesta primeira implementação.
+
+## Estado honesto da integração
+
+Esta entrega acrescenta catálogos e módulos de lógica reutilizáveis, amplia a geração e o desenho de biomas e água, e inclui testes automatizados dos módulos. Ela **não** significa que todas as telas, botões, animações, sprites finais, estruturas, pontes, cavernas completas, estações do ano ou cada ciclo de animal já estejam acessíveis no protótipo principal. A próxima integração deve conectar esses sistemas à HUD Android, aos objetos interativos do mundo e ao arquivo de salvamento legado, além de adicionar sprites e cenas de cada conteúdo.
+
+## Ordem de integração recomendada
+
+1. Migrar os contadores legados para o inventário central sem perder os saves existentes.
+2. Ligar botões/contextuais para ferramentas, coleta, plantio, rega e colheita.
+3. Renderizar canteiros, culturas e estágios de crescimento.
+4. Renderizar animais com estados de comportamento e ligar alimentação, água, ovos, leite, lã e reprodução.
+5. Adicionar modo de construção com seleção de blocos, rotação e validação de suporte.
+6. Conectar bancada, fornalha, moinho, fogueira, forno e defumador às receitas.
+7. Expandir rios com pontes, lagos, praias, travessia marítima, pesca e cavernas.
+8. Testar em Android real, com atenção a desempenho, toque multitoque, salvamento e retomada.
+
+## Validação
+
+O workflow Godot importa o projeto, inicia a cena principal em modo headless e executa `tests/survival_system_smoke_test.gd` para validar catálogo, agricultura, animais, construção, cozinha, biomas e dados de água.

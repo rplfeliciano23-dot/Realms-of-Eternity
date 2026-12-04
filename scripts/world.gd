@@ -155,6 +155,11 @@ func _is_position_blocked(candidate: Vector2) -> bool:
         if absi(coord.x - candidate_chunk.x) > 1 or absi(coord.y - candidate_chunk.y) > 1:
             continue
         var chunk: Dictionary = loaded_chunks[coord]
+        if coord == candidate_chunk and String(chunk.get("biome", "")) == "ocean":
+            return true
+        for water_feature in chunk.get("waterways", []):
+            if _distance_to_polyline(candidate, water_feature.get("points", [])) < float(water_feature.get("width", 18.0)) * 0.5 + PLAYER_RADIUS:
+                return true
         for p in chunk["trees"]:
             if candidate.distance_to(p) < PLAYER_RADIUS + 19.0:
                 return true
@@ -582,22 +587,46 @@ func _draw_world_chunks() -> void:
             "desert": ground = Color("#c6a66a")
             "snow": ground = Color("#c4d0cf")
             "swamp": ground = Color("#536f50")
+            "jungle": ground = Color("#3f7048")
+            "mountain": ground = Color("#777d78")
+            "beach": ground = Color("#d9c18c")
+            "coast": ground = Color("#819a62")
+            "ocean": ground = Color("#326b83")
         var chunk_rect := Rect2(origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE))
         if not _world_rect_is_visible(chunk_rect):
             continue
         draw_rect(chunk_rect, ground)
+        if biome == "ocean":
+            for wave_index in range(24):
+                var wave_x := origin.x + float((wave_index * 83) % int(WorldChunkGenerator.CHUNK_SIZE))
+                var wave_y := origin.y + float((wave_index * 137) % int(WorldChunkGenerator.CHUNK_SIZE))
+                draw_line(Vector2(wave_x, wave_y), Vector2(wave_x + 28.0, wave_y - 5.0), Color("#8db8c2"), 2.0, true)
+                draw_line(Vector2(wave_x + 10.0, wave_y + 7.0), Vector2(wave_x + 31.0, wave_y + 4.0), Color("#548b9c"), 1.5, true)
+            continue
         var texture_tint := Color(1.0, 1.0, 1.0, 0.25)
         match biome:
             "plains": texture_tint = Color(1.08, 1.02, 0.84, 0.23)
-            "desert": texture_tint = Color(1.16, 0.91, 0.66, 0.20)
+            "desert", "beach": texture_tint = Color(1.16, 0.91, 0.66, 0.20)
             "snow": texture_tint = Color(1.08, 1.12, 1.12, 0.17)
             "swamp": texture_tint = Color(0.80, 0.94, 0.76, 0.26)
-        draw_texture_rect(GROUND_TILE_TEXTURE, chunk_rect, true, texture_tint)
+            "jungle": texture_tint = Color(0.76, 0.96, 0.78, 0.30)
+            "mountain": texture_tint = Color(0.84, 0.86, 0.84, 0.24)
+            "coast": texture_tint = Color(0.97, 1.04, 0.82, 0.23)
+        if biome != "beach":
+            draw_texture_rect(GROUND_TILE_TEXTURE, chunk_rect, true, texture_tint)
         var ground_details: Array = chunk.get("ground_details", [])
         for i in range(ground_details.size()):
             var p: Vector2 = ground_details[i]
             var detail := Color("#759d61")
-            if biome == "desert":
+            if biome == "beach":
+                detail = Color("#e7d39e") if i % 2 == 0 else Color("#c8aa74")
+            elif biome == "coast":
+                detail = Color("#a7a66f") if i % 2 == 0 else Color("#5e8a57")
+            elif biome == "jungle":
+                detail = Color("#3f7944") if i % 2 == 0 else Color("#8cae59")
+            elif biome == "mountain":
+                detail = Color("#929a98")
+            elif biome == "desert":
                 detail = Color("#d9bd82") if i % 2 == 0 else Color("#a98b59")
             elif biome == "snow":
                 detail = Color("#e3e9e5")
@@ -608,6 +637,33 @@ func _draw_world_chunks() -> void:
             draw_line(p, p + Vector2(-1.5 if i % 2 == 0 else 1.5, 3.5), detail, 2.0)
         for pond in chunk["ponds"]:
             _draw_atlas_sprite(pond, Vector2(768, 256), Vector2(132, 88))
+        _draw_waterways(chunk)
+
+func _draw_waterways(chunk: Dictionary) -> void:
+    for feature in chunk.get("waterways", []):
+        var points: Array = feature.get("points", [])
+        var width := float(feature.get("width", 18.0))
+        var kind := String(feature.get("kind", "stream"))
+        var water_color := Color("#438ba1") if kind == "river" else Color("#63a9b7")
+        for i in range(1, points.size()):
+            var a: Vector2 = points[i - 1]
+            var b: Vector2 = points[i]
+            draw_line(a, b, Color("#b7b08a", 0.82), width + 9.0, true)
+            draw_line(a, b, water_color, width, true)
+            draw_line(a + Vector2(0, -width * 0.18), b + Vector2(0, -width * 0.18), Color("#a5d0d1", 0.58), 2.0, true)
+
+
+func _distance_to_polyline(point: Vector2, points: Array) -> float:
+    var nearest := INF
+    for i in range(1, points.size()):
+        var a: Vector2 = points[i - 1]
+        var b: Vector2 = points[i]
+        var segment := b - a
+        var denominator := maxf(segment.length_squared(), 0.001)
+        var ratio := clampf((point - a).dot(segment) / denominator, 0.0, 1.0)
+        nearest = minf(nearest, point.distance_to(a + segment * ratio))
+    return nearest
+
 
 func _draw_ground_details() -> void:
     # Pequenas manchas de vegetacao quebram a repeticao do chao sem pesar no Android.
@@ -811,6 +867,11 @@ func _is_animal_position_blocked(candidate: Vector2) -> bool:
         if absi(coord.x - candidate_chunk.x) > 1 or absi(coord.y - candidate_chunk.y) > 1:
             continue
         var chunk: Dictionary = loaded_chunks[coord]
+        if String(chunk.get("biome", "")) == "ocean":
+            return true
+        for water_feature in chunk.get("waterways", []):
+            if _distance_to_polyline(candidate, water_feature.get("points", [])) < float(water_feature.get("width", 18.0)) * 0.5 + ANIMAL_RADIUS:
+                return true
         for p in chunk["trees"]:
             if candidate.distance_to(p) < ANIMAL_RADIUS + 23.0:
                 return true
