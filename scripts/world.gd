@@ -300,6 +300,10 @@ func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
             chunk["rocks"].erase(p)
         if chunk["bushes"].has(p):
             chunk["bushes"].erase(p)
+        if chunk["loose_sticks"].has(p):
+            chunk["loose_sticks"].erase(p)
+        if chunk["loose_stones"].has(p):
+            chunk["loose_stones"].erase(p)
     return chunk
 
 func _attack_nearest_target() -> void:
