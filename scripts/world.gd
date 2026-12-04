@@ -169,7 +169,12 @@ func _is_position_blocked(candidate: Vector2) -> bool:
 func _input(event: InputEvent) -> void:
     if event is InputEventScreenTouch and event.pressed:
         var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        _handle_action_touch(local_pos)
+        if not inventory_open and local_pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
+            joystick_finger = event.index
+            joystick_active = true
+            _update_joystick(local_pos)
+        else:
+            _handle_action_touch(local_pos)
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
         var mouse_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
         _handle_action_touch(mouse_pos)
@@ -200,11 +205,6 @@ func _handle_action_touch(pos: Vector2) -> void:
         _attack_nearest_animal()
     elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
         _craft_campfire()
-    elif pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
-        # O joystick aceita toque somente fora dos quatro botoes de acao.
-        joystick_active = true
-        joystick_vector = Vector2.ZERO
-        _update_joystick(pos)
     else:
         queue_redraw()
 
