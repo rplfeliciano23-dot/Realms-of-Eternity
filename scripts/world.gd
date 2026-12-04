@@ -1421,6 +1421,7 @@ func _draw_world_chunks() -> void:
             "coast": texture_tint = Color(0.97, 1.04, 0.82, 0.23)
         if biome != "beach":
             draw_texture_rect(GROUND_TILE_TEXTURE, chunk_rect, true, texture_tint)
+        _draw_painterly_ground_pass(chunk_rect, biome)
         var ground_details: Array = chunk.get("ground_details", [])
         for i in range(ground_details.size()):
             var p: Vector2 = ground_details[i]
@@ -1445,6 +1446,53 @@ func _draw_world_chunks() -> void:
         for pond in chunk["ponds"]:
             _draw_atlas_sprite(pond, Vector2(768, 256), Vector2(132, 88))
         _draw_waterways(chunk)
+
+
+func _draw_painterly_ground_pass(chunk_rect: Rect2, biome: String) -> void:
+    # Manchas e pinceladas deterministicas: profundidade artistica sem ruido por frame.
+    var painter_rng := RandomNumberGenerator.new()
+    painter_rng.seed = int(chunk_rect.position.x * 17.0 + chunk_rect.position.y * 31.0) + WORLD_SEED
+    var shadow_tint := Color("#344b35", 0.055)
+    var light_tint := Color("#d9d49a", 0.055)
+    var stroke_tint := Color("#b8c987", 0.20)
+    match biome:
+        "desert", "beach":
+            shadow_tint = Color("#806344", 0.055)
+            light_tint = Color("#f0d9a4", 0.075)
+            stroke_tint = Color("#ead2a0", 0.24)
+        "snow":
+            shadow_tint = Color("#536c78", 0.045)
+            light_tint = Color("#ffffff", 0.12)
+            stroke_tint = Color("#f2fbf5", 0.32)
+        "swamp":
+            shadow_tint = Color("#243f37", 0.075)
+            light_tint = Color("#a8b77c", 0.045)
+            stroke_tint = Color("#9eaf72", 0.18)
+        "ocean":
+            shadow_tint = Color("#183e58", 0.04)
+            light_tint = Color("#a9d7d5", 0.055)
+            stroke_tint = Color("#b8e0dc", 0.22)
+
+    for patch_index in range(6):
+        var patch_position := chunk_rect.position + Vector2(
+            painter_rng.randf_range(24.0, chunk_rect.size.x - 24.0),
+            painter_rng.randf_range(24.0, chunk_rect.size.y - 24.0)
+        )
+        var patch_size := Vector2(
+            painter_rng.randf_range(34.0, 78.0),
+            painter_rng.randf_range(12.0, 27.0)
+        )
+        paint_oval(Rect2(patch_position - patch_size * 0.5, patch_size), shadow_tint if patch_index % 2 == 0 else light_tint)
+
+    for stroke_index in range(14):
+        var stroke_position := chunk_rect.position + Vector2(
+            painter_rng.randf_range(12.0, chunk_rect.size.x - 12.0),
+            painter_rng.randf_range(12.0, chunk_rect.size.y - 12.0)
+        )
+        var stroke_length := painter_rng.randf_range(3.0, 8.0)
+        var stroke_direction := Vector2(painter_rng.randf_range(-1.0, 1.0), painter_rng.randf_range(-0.8, 0.3))
+        draw_line(stroke_position, stroke_position + stroke_direction * stroke_length, stroke_tint, painter_rng.randf_range(1.0, 1.8), true)
+
 
 func _draw_waterways(chunk: Dictionary) -> void:
     for feature in chunk.get("waterways", []):
