@@ -32,3 +32,6 @@ jobs:
 
       - name: Run mobile touch controls smoke tests
         run: godot --headless --path . --script res://tests/mobile_controls_smoke_test.gd
+
+      - name: Run climate and storage smoke tests
+        run: godot --headless --path . --script res://tests/climate_storage_smoke_test.gd
