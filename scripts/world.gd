@@ -1965,14 +1965,38 @@ func _draw_player(p: Vector2) -> void:
         p + Vector2(12, -14), p + Vector2(15, 6), p + Vector2(7, 14),
         p + Vector2(-9, 13), p + Vector2(-16, 5)
     ]), Color("#24445a"))
+    # Volume do traje: lateral em sombra, costuras e planos de luz pintados.
+    if is_back:
+        draw_colored_polygon(PackedVector2Array([
+            p + Vector2(-10, -12), p + Vector2(-8, -22), p + Vector2(8, -22),
+            p + Vector2(12, -10), p + Vector2(10, 5), p + Vector2(-9, 5)
+        ]), Color("#684b36"))
+        draw_colored_polygon(PackedVector2Array([
+            p + Vector2(-7, -17), p + Vector2(5, -19), p + Vector2(8, -8),
+            p + Vector2(6, 1), p + Vector2(-6, 1)
+        ]), Color("#98704b"))
+        draw_line(p + Vector2(-4, -16), p + Vector2(-4, -2), Color("#c49a69", 0.72), 1.5, true)
+    else:
+        draw_line(p + Vector2(-9, -13), p + Vector2(-6, 4), Color("#8fb0bd", 0.52), 1.5, true)
+        draw_line(p + Vector2(8, -12), p + Vector2(7, 3), Color("#193748", 0.65), 2.0, true)
+
     draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-10, -9), p + Vector2(-6, -17), p + Vector2(1, -18),
-        p + Vector2(9, -12), p + Vector2(9, 5), p + Vector2(2, 10),
-        p + Vector2(-8, 7)
-    ]), Color("#477da0"))
+        p + Vector2(5, -16), p + Vector2(11, -12), p + Vector2(14, 5),
+        p + Vector2(7, 12), p + Vector2(3, 7), p + Vector2(7, -3)
+    ]), Color("#183447", 0.52))
+    draw_line(p + Vector2(-7, -12), p + Vector2(-4, 1), Color("#8eb0bd", 0.72), 2.0, true)
+    draw_line(p + Vector2(-5, 5), p + Vector2(7, 5), Color("#4a3829"), 3.5, true)
+    draw_rect(Rect2(p + Vector2(-1.5, 3.5), Vector2(4, 4)), Color("#d5b16d"))
+    draw_circle(p + Vector2(-12, 1), 3.2, Color("#76513a"))
+    draw_line(p + Vector2(-13, 0), p + Vector2(-11, 2), Color("#c08b58"), 1.2, true)
 
     draw_circle(p + Vector2(0, -27), 10, Color("#a96f4b"))
     draw_circle(p + Vector2(0, -29), 9, Color("#d5a17b"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(1, -36), p + Vector2(8, -35), p + Vector2(8, -28),
+        p + Vector2(3, -25), p + Vector2(1, -29)
+    ]), Color("#b9825f", 0.42))
+    draw_line(p + Vector2(-6, -35), p + Vector2(-2, -38), Color("#f0c39a", 0.72), 1.4, true)
 
     if is_back:
         # Costas: cabelo e gola substituem os olhos da vista frontal.
