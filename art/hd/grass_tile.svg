@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">
+  <g fill="none" stroke-linecap="round">
+    <path d="M28 43l-4-12m9 13 7-15m-1 17 9-10M91 32l-3-12m8 13 7-14m-1 17 9-10M169 48l-5-13m10 14 8-15m0 17 10-11M224 33l-4-11m9 12 7-13M50 111l-4-12m9 12 7-14m-1 17 9-10M129 98l-4-13m9 14 8-15m-1 18 9-11M201 123l-4-13m9 13 8-14m-1 17 9-10M25 190l-4-13m9 13 8-14m-1 17 9-10M106 178l-4-13m9 14 8-15m-1 18 9-10M178 205l-4-12m9 13 8-14m-1 17 9-11M235 183l-4-12m9 13 7-14" stroke="#b8ca81" stroke-width="3" opacity=".64"/>
+    <path d="M67 71l5-9m-1 11 10-6m58 41 7-8m-1 10 10-5m47 48 5-9m-1 11 10-6m-133 39 7-8m-1 10 10-5m85 23 7-8m-1 10 10-5" stroke="#426d43" stroke-width="3" opacity=".56"/>
+  </g>
+  <g fill="#d9c88f" opacity=".65">
+    <circle cx="57" cy="56" r="1.8"/><circle cx="117" cy="63" r="1.5"/><circle cx="190" cy="76" r="1.7"/>
+    <circle cx="34" cy="148" r="1.6"/><circle cx="83" cy="146" r="1.7"/><circle cx="159" cy="143" r="1.6"/>
+    <circle cx="221" cy="150" r="1.5"/><circle cx="65" cy="226" r="1.8"/><circle cx="143" cy="236" r="1.5"/>
+    <circle cx="213" cy="224" r="1.7"/>
+  </g>
+  <g fill="#466d3c" opacity=".12">
+    <ellipse cx="72" cy="86" rx="23" ry="8"/><ellipse cx="180" cy="111" rx="27" ry="9"/>
+    <ellipse cx="37" cy="220" rx="22" ry="7"/><ellipse cx="227" cy="51" rx="20" ry="7"/>
+  </g>
+</svg>
