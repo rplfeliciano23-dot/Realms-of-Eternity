@@ -19,8 +19,11 @@ const VIEW_SIZE := Vector2(960.0, 540.0)
 const WORLD_SEED := 27491
 const CHUNK_LOAD_RADIUS := 1
 const PLAYER_SPEED := 190.0
-const PLAYER_ACCELERATION := 780.0
-const PLAYER_DECELERATION := 1120.0
+const SWIM_SPEED := 112.0
+const SWIM_BREATH_DRAIN := 10.0
+const SWIM_BREATH_RECOVERY := 17.0
+const PLAYER_ACCELERATION := 920.0
+const PLAYER_DECELERATION := 1280.0
 const DASH_SPEED := 390.0
 const DASH_DURATION := 0.18
 const DASH_COOLDOWN := 1.05
@@ -48,6 +51,9 @@ var player_walk_phase := 0.0
 var player_dash_timer := 0.0
 var player_dash_cooldown := 0.0
 var player_dash_direction := Vector2.DOWN
+var player_swimming := false
+var swim_breath := 100.0
+var swim_damage_timer := 0.0
 var tool_swing_timer := 0.0
 var footstep_dust_timer := 0.0
 var feedback_particles: Array[Dictionary] = []
@@ -120,8 +126,21 @@ func _process(delta: float) -> void:
     if modal_blocks_movement:
         movement = Vector2.ZERO
 
+    player_swimming = _is_player_in_water(player_position)
+    if player_swimming:
+        swim_breath = maxf(0.0, swim_breath - SWIM_BREATH_DRAIN * delta)
+        swim_damage_timer += delta
+        if swim_breath <= 0.0 and swim_damage_timer >= 2.0:
+            swim_damage_timer = 0.0
+            if adventure_system != null:
+                adventure_system.player_health = maxf(1.0, adventure_system.player_health - 2.0)
+            _show_message("Você está sem fôlego! Encontre a margem!")
+    else:
+        swim_breath = minf(100.0, swim_breath + SWIM_BREATH_RECOVERY * delta)
+        swim_damage_timer = 0.0
+
     player_dash_cooldown = maxf(0.0, player_dash_cooldown - delta)
-    if not modal_blocks_movement and Input.is_action_just_pressed("dash") and player_dash_cooldown <= 0.0:
+    if not modal_blocks_movement and not player_swimming and Input.is_action_just_pressed("dash") and player_dash_cooldown <= 0.0:
         player_dash_direction = movement.normalized() if movement.length() > 0.12 else player_facing
         if player_dash_direction.length_squared() < 0.01:
             player_dash_direction = Vector2.DOWN
@@ -136,9 +155,12 @@ func _process(delta: float) -> void:
         player_velocity = player_dash_direction * DASH_SPEED
         player_facing = player_dash_direction
     else:
-        var target_velocity: Vector2 = movement * PLAYER_SPEED
+        var movement_speed: float = SWIM_SPEED if player_swimming else PLAYER_SPEED
+        if player_swimming and swim_breath <= 0.0:
+            movement_speed *= 0.62
+        var target_velocity: Vector2 = movement * movement_speed
         if movement.length() > 0.08:
-            player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * delta)
+            player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * (0.72 if player_swimming else 1.0) * delta)
             player_facing = movement.normalized()
         else:
             player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
@@ -150,7 +172,7 @@ func _process(delta: float) -> void:
 
     if player_velocity.length() > 8.0:
         player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
-    if player_velocity.length() > 54.0 and not is_player_dashing:
+    if player_velocity.length() > 54.0 and not is_player_dashing and not player_swimming:
         footstep_dust_timer -= delta
         if footstep_dust_timer <= 0.0:
             _spawn_feedback_particles(player_position + Vector2(0.0, 13.0), Color("#c8b98b"), 2, 18.0)
@@ -224,6 +246,30 @@ func _move_player_with_collisions(delta: float) -> void:
         player_velocity.y = 0.0
 
 
+func _is_player_in_water(position: Vector2) -> bool:
+    var chunk_coord := Vector2i(floori(position.x / WorldChunkGenerator.CHUNK_SIZE), floori(position.y / WorldChunkGenerator.CHUNK_SIZE))
+    for coord in loaded_chunks.keys():
+        if absi(coord.x - chunk_coord.x) > 1 or absi(coord.y - chunk_coord.y) > 1:
+            continue
+        var chunk: Dictionary = loaded_chunks[coord]
+        for feature in chunk.get("waterways", []):
+            var points: Array = feature.get("points", [])
+            var half_width: float = float(feature.get("width", 18.0)) * 0.5
+            if _distance_to_polyline(position, points) <= half_width + 5.0:
+                return true
+        for pond in chunk.get("ponds", []):
+            if position.distance_to(pond) <= 48.0:
+                return true
+    return false
+
+
+func _is_target_in_front(target_position: Vector2, minimum_dot: float = -0.12) -> bool:
+    var direction: Vector2 = (target_position - player_position).normalized()
+    if direction.length_squared() < 0.001:
+        return true
+    return player_facing.normalized().dot(direction) >= minimum_dot
+
+
 func _is_position_blocked(candidate: Vector2) -> bool:
     const PLAYER_RADIUS := 13.0
     var candidate_chunk := Vector2i(floori(candidate.x / WorldChunkGenerator.CHUNK_SIZE), floori(candidate.y / WorldChunkGenerator.CHUNK_SIZE))
@@ -233,9 +279,6 @@ func _is_position_blocked(candidate: Vector2) -> bool:
         var chunk: Dictionary = loaded_chunks[coord]
         if coord == candidate_chunk and String(chunk.get("biome", "")) == "ocean":
             return true
-        for water_feature in chunk.get("waterways", []):
-            if _distance_to_polyline(candidate, water_feature.get("points", [])) < float(water_feature.get("width", 18.0)) * 0.5 + PLAYER_RADIUS:
-                return true
         for p in chunk["trees"]:
             if candidate.distance_to(p) < PLAYER_RADIUS + 19.0:
                 return true
@@ -567,7 +610,7 @@ func _attack_nearest_target() -> void:
         for i in range(chunk["trees"].size()):
             var p: Vector2 = chunk["trees"][i]
             var d := player_position.distance_to(p)
-            if d < best:
+            if d < best and _is_target_in_front(p):
                 best = d
                 kind = "tree"
                 target = p
@@ -576,7 +619,7 @@ func _attack_nearest_target() -> void:
         for i in range(chunk["rocks"].size()):
             var p: Vector2 = chunk["rocks"][i]
             var d := player_position.distance_to(p)
-            if d < best:
+            if d < best and _is_target_in_front(p):
                 best = d
                 kind = "rock"
                 target = p
@@ -587,7 +630,7 @@ func _attack_nearest_target() -> void:
             var ore_data: Dictionary = ore_list[i]
             var ore_position: Vector2 = ore_data.get("position", Vector2.ZERO)
             var ore_distance: float = player_position.distance_to(ore_position)
-            if ore_distance < best:
+            if ore_distance < best and _is_target_in_front(ore_position):
                 best = ore_distance
                 kind = "ore"
                 target = ore_position
@@ -597,14 +640,14 @@ func _attack_nearest_target() -> void:
                 target_ore_amount = int(ore_data.get("amount", 1))
     for i in range(harvest_trees.size()):
         var d := player_position.distance_to(harvest_trees[i])
-        if d < best:
+        if d < best and _is_target_in_front(harvest_trees[i]):
             best = d
             kind = "legacy_tree"
             target = harvest_trees[i]
             target_index = i
     for i in range(harvest_rocks.size()):
         var d := player_position.distance_to(harvest_rocks[i])
-        if d < best:
+        if d < best and _is_target_in_front(harvest_rocks[i]):
             best = d
             kind = "legacy_rock"
             target = harvest_rocks[i]
@@ -766,7 +809,7 @@ func _interact_nearest() -> void:
             continue
         var station_position: Vector2 = Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
         var distance: float = player_position.distance_to(station_position)
-        if distance < best_distance:
+        if distance < best_distance and _is_target_in_front(station_position):
             best_distance = distance
             best_tile = tile
             best_block = block_id
@@ -1890,14 +1933,21 @@ func _draw_player(p: Vector2) -> void:
     p.y -= bob
 
     paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
+    if player_swimming:
+        draw_arc(p + Vector2(0.0, 8.0), 23.0 + sin(player_walk_phase * 0.7) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
+        draw_arc(p + Vector2(0.0, 8.0), 29.0, 0.0, TAU, 32, Color("#6fb4c4", 0.34), 1.5, true)
     if player_dash_timer > 0.0:
         for trail_index in range(3):
             var trail_start: Vector2 = p - player_dash_direction * (13.0 + float(trail_index) * 8.0)
             draw_line(trail_start, trail_start - player_dash_direction * 14.0, Color(0.84, 0.91, 0.78, 0.30 - float(trail_index) * 0.07), 3.0, true)
 
-    # Pernas e botas: o balanço acompanha a velocidade real.
-    draw_line(p + Vector2(-7, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
-    draw_line(p + Vector2(7, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
+    # Pernas e botas: na água ficam parcialmente submersas.
+    if not player_swimming:
+        draw_line(p + Vector2(-7, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
+        draw_line(p + Vector2(7, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
+    else:
+        draw_line(p + Vector2(-7, 12), p + Vector2(-10 + leg_swing, 18), Color("#526d78"), 4.0, true)
+        draw_line(p + Vector2(7, 12), p + Vector2(10 - leg_swing, 18), Color("#526d78"), 4.0, true)
 
     # Braços acompanham os passos, com deslocamento lateral ao olhar de perfil.
     var arm_offset := Vector2(side_sign * 2.0, 0.0) if is_side else Vector2.ZERO
@@ -2157,6 +2207,33 @@ func _update_interaction_hint() -> void:
             nearest_position = drop_position
             nearest_label = "PEGAR"
 
+    for coord in loaded_chunks.keys():
+        var chunk: Dictionary = loaded_chunks[coord]
+        for tree_position in chunk.get("trees", []):
+            var tree_distance: float = player_position.distance_to(tree_position)
+            if tree_distance < nearest_distance and _is_target_in_front(tree_position):
+                nearest_distance = tree_distance
+                nearest_position = tree_position
+                nearest_label = "ATACAR"
+        for rock_position in chunk.get("rocks", []):
+            var rock_distance: float = player_position.distance_to(rock_position)
+            if rock_distance < nearest_distance and _is_target_in_front(rock_position):
+                nearest_distance = rock_distance
+                nearest_position = rock_position
+                nearest_label = "ATACAR"
+        for bush_position in chunk.get("bushes", []):
+            var bush_distance: float = player_position.distance_to(bush_position)
+            if bush_distance < nearest_distance:
+                nearest_distance = bush_distance
+                nearest_position = bush_position
+                nearest_label = "PEGAR"
+    for pickup_position in wood_drops + stone_drops:
+        var pickup_distance: float = player_position.distance_to(pickup_position)
+        if pickup_distance < nearest_distance:
+            nearest_distance = pickup_distance
+            nearest_position = pickup_position
+            nearest_label = "PEGAR"
+
     interaction_hint_position = nearest_position
     interaction_hint_label = nearest_label
 
@@ -2262,6 +2339,10 @@ func _draw_hud() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(750, 43), "MADEIRA: " + str(wood), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#e4bd8c"))
     draw_string(ThemeDB.fallback_font, Vector2(750, 68), "PEDRA: " + str(stone), HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color("#d4ddd0"))
 
+    if player_swimming:
+        draw_string(ThemeDB.fallback_font, Vector2(350.0, 34.0), "FÔLEGO", HORIZONTAL_ALIGNMENT_CENTER, 90.0, 12, Color("#e3f5f2"))
+        draw_rect(Rect2(397.0, 24.0, 125.0, 11.0), Color("#203b42", 0.88))
+        draw_rect(Rect2(397.0, 24.0, 125.0 * swim_breath / 100.0, 11.0), Color("#72c8d0"))
     if inventory_open:
         _draw_inventory_panel()
     if construction_mode:
