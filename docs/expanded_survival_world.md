@@ -54,14 +54,14 @@ A hidrografia inclui uma curva de rio e um curso de riacho gerados por funções
 
 ## Estado honesto da integração
 
-Esta entrega acrescenta catálogos e módulos de lógica reutilizáveis, amplia a geração e o desenho de biomas e água, e inclui testes automatizados dos módulos. Ela **não** significa que todas as telas, botões, animações, sprites finais, estruturas, pontes, cavernas completas, estações do ano ou cada ciclo de animal já estejam acessíveis no protótipo principal. A próxima integração deve conectar esses sistemas à HUD Android, aos objetos interativos do mundo e ao arquivo de salvamento legado, além de adicionar sprites e cenas de cada conteúdo.
+A primeira integração jogável de agricultura agora está conectada ao mundo 2D: o botão FAZENDA cria um canteiro e planta cenoura usando sementes iniciais; o mesmo botão rega o canteiro mais próximo; PEGAR colhe quando a cultura amadurece; os canteiros e o inventário agrícola são desenhados e salvos no arquivo local. O crescimento avança na virada do dia do protótipo. Os módulos de animais, construção e cozinha continuam como lógica reutilizável ainda não conectada aos controles principais. Ainda faltam sprites finais, animações, estruturas completas, pontes, cavernas e estações do ano.
 
 ## Ordem de integração recomendada
 
 1. Migrar os contadores legados para o inventário central sem perder os saves existentes.
-2. Ligar botões/contextuais para ferramentas, coleta, plantio, rega e colheita.
-3. Renderizar canteiros, culturas e estágios de crescimento.
-4. Renderizar animais com estados de comportamento e ligar alimentação, água, ovos, leite, lã e reprodução.
+2. **Concluído parcialmente:** ligar FAZENDA e PEGAR a plantio, rega e colheita de cenoura, com salvamento local.
+3. **Concluído inicialmente:** renderizar canteiros e estágios de crescimento por desenho vetorial leve.
+4. Renderizar animais de fazenda com estados visuais e ligar alimentação, água, ovos, leite, lã e reprodução.
 5. Adicionar modo de construção com seleção de blocos, rotação e validação de suporte.
 6. Conectar bancada, fornalha, moinho, fogueira, forno e defumador às receitas.
 7. Expandir rios com pontes, lagos, praias, travessia marítima, pesca e cavernas.
