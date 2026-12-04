@@ -1507,14 +1507,20 @@ func _draw_waterways(chunk: Dictionary) -> void:
     for feature in chunk.get("waterways", []):
         var points: Array = feature.get("points", [])
         var width := float(feature.get("width", 18.0))
-        var kind := String(feature.get("kind", "stream"))
-        var water_color := Color("#438ba1") if kind == "river" else Color("#63a9b7")
         for i in range(1, points.size()):
             var a: Vector2 = points[i - 1]
             var b: Vector2 = points[i]
+            var segment := b - a
+            if segment.length_squared() < 1.0:
+                continue
+            var midpoint := (a + b) * 0.5
+            var angle := segment.angle()
             draw_line(a, b, Color("#b7b08a", 0.82), width + 9.0, true)
-            draw_line(a, b, water_color, width, true)
-            draw_line(a + Vector2(0, -width * 0.18), b + Vector2(0, -width * 0.18), Color("#a5d0d1", 0.58), 2.0, true)
+            draw_set_transform(midpoint, angle, Vector2(segment.length() / 256.0, maxf(width, 12.0) / 256.0))
+            draw_texture_rect_region(LIVING_ATLAS, Rect2(Vector2(-128.0, -128.0), Vector2(256.0, 256.0)), Rect2(Vector2.ZERO, Vector2(256.0, 256.0)))
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            draw_line(a + Vector2(0, -width * 0.18), b + Vector2(0, -width * 0.18), Color("#d2f0e4", 0.68), 2.4, true)
+            draw_line(a + Vector2(0, width * 0.22), b + Vector2(0, width * 0.22), Color("#28677c", 0.28), 1.6, true)
 
 
 func _distance_to_polyline(point: Vector2, points: Array) -> float:
