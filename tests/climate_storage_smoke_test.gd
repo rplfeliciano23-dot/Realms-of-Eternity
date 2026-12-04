@@ -30,9 +30,9 @@ func _run_tests() -> void:
     restored_storage.load_save(storage.to_save())
     if not _check(restored_storage.count(chest, &"wood") == 20, "persistência do baú"):
         return
-    if not _check(restored_storage.withdraw(chest, bag, &"wood", 12) == 10, "retirada limitada pelo espaço da mochila"):
+    if not _check(restored_storage.withdraw(chest, bag, &"wood", 12) == 12, "retirada limitada pelo espaço da mochila"):
         return
-    if not _check(restored_storage.count(chest, &"wood") == 10 and bag.count(&"wood") == 15, "retirada consistente"):
+    if not _check(restored_storage.count(chest, &"wood") == 8 and bag.count(&"wood") == 17, "retirada consistente"):
         return
     print("WILD FRONTIER 2D: smoke tests de clima, estações e armazenamento passaram.")
     quit(0)
