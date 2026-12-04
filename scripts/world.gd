@@ -3,6 +3,8 @@ extends Node2D
 # Arte original em SVG: terreno tilavel e atlas compartilhado de objetos.
 const GROUND_TILE_TEXTURE: Texture2D = preload("res://art/hd/grass_tile.svg")
 const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
+const LIVING_ATLAS: Texture2D = preload("res://art/hd/living_world_atlas.svg")
+const HERO_TEXTURE: Texture2D = preload("res://art/hd/original_adventurer.svg")
 const FARMING_SCRIPT = preload("res://scripts/systems/farming_system.gd")
 const ANIMAL_SCRIPT = preload("res://scripts/systems/animal_system.gd")
 const BUILDING_SCRIPT = preload("res://scripts/systems/building_system.gd")
@@ -1263,50 +1265,28 @@ func _collect_nearest_animal_product() -> bool:
 
 func _draw_farm_animal(animal_draw_position: Vector2, animal: Dictionary) -> void:
     var species := StringName(str(animal.get("species", "")))
-    var body_color := Color("#f0ead8")
-    var spot_color := Color("#4a4037")
-    var body_size := Vector2(25, 17)
+    var cell := Vector2i(0, 2)
+    var animal_size := Vector2(42.0, 38.0)
     match species:
         &"cow":
-            body_size = Vector2(38, 25)
+            cell = Vector2i(1, 2)
+            animal_size = Vector2(66.0, 56.0)
         &"pig":
-            body_color = Color("#d98f83")
-            body_size = Vector2(31, 19)
-            spot_color = Color("#b96d65")
-        &"duck":
-            body_color = Color("#d8c18b")
-            body_size = Vector2(24, 16)
+            cell = Vector2i(2, 2)
+            animal_size = Vector2(56.0, 48.0)
         &"sheep":
-            body_color = Color("#e8e2d3")
-            body_size = Vector2(31, 22)
-        &"goat":
-            body_color = Color("#c7b49a")
-            body_size = Vector2(29, 19)
-    paint_oval(Rect2(animal_draw_position + Vector2(-body_size.x * 0.5, 5), Vector2(body_size.x, 8)), Color(0.02, 0.04, 0.02, 0.25))
-    paint_oval(Rect2(animal_draw_position - body_size * 0.5, body_size), body_color)
-    if species == &"cow":
-        draw_circle(animal_draw_position + Vector2(-8, -3), 5, spot_color)
-        draw_circle(animal_draw_position + Vector2(8, 4), 4, spot_color)
-        draw_circle(animal_draw_position + Vector2(15, -9), 7, body_color)
-        draw_circle(animal_draw_position + Vector2(17, -10), 1.4, Color("#30251f"))
-        draw_line(animal_draw_position + Vector2(11, -14), animal_draw_position + Vector2(7, -19), Color("#e3d7b9"), 3.0, true)
-        draw_line(animal_draw_position + Vector2(20, -14), animal_draw_position + Vector2(24, -19), Color("#e3d7b9"), 3.0, true)
-    elif species == &"pig":
-        draw_circle(animal_draw_position + Vector2(14, -4), 7, body_color)
-        paint_oval(Rect2(animal_draw_position + Vector2(15, -5), Vector2(8, 6)), spot_color)
-        draw_colored_polygon(PackedVector2Array([animal_draw_position + Vector2(10, -10), animal_draw_position + Vector2(9, -18), animal_draw_position + Vector2(16, -12)]), body_color)
-        draw_circle(animal_draw_position + Vector2(17, -5), 1.2, Color("#30251f"))
-    elif species == &"chicken" or species == &"duck":
-        draw_circle(animal_draw_position + Vector2(10, -10), 6, body_color)
-        draw_circle(animal_draw_position + Vector2(12, -11), 1.1, Color("#30251f"))
-        draw_colored_polygon(PackedVector2Array([animal_draw_position + Vector2(15, -9), animal_draw_position + Vector2(22, -7), animal_draw_position + Vector2(15, -5)]), Color("#e49b43"))
-        if species == &"chicken":
-            draw_circle(animal_draw_position + Vector2(9, -17), 2.3, Color("#c94f3e"))
-    else:
-        draw_circle(animal_draw_position + Vector2(12, -9), 7, body_color)
-        draw_circle(animal_draw_position + Vector2(15, -10), 1.1, Color("#30251f"))
-        draw_line(animal_draw_position + Vector2(-7, 8), animal_draw_position + Vector2(-8, 14), Color("#554a3e"), 2.0, true)
-        draw_line(animal_draw_position + Vector2(7, 8), animal_draw_position + Vector2(8, 14), Color("#554a3e"), 2.0, true)
+            cell = Vector2i(3, 2)
+            animal_size = Vector2(58.0, 52.0)
+        &"chicken":
+            cell = Vector2i(0, 2)
+            animal_size = Vector2(43.0, 40.0)
+        &"duck":
+            cell = Vector2i(0, 2)
+            animal_size = Vector2(40.0, 38.0)
+        _:
+            cell = Vector2i(0, 2)
+    _draw_contact_shadow(animal_draw_position + Vector2(0.0, 9.0), Vector2(animal_size.x * 0.82, 13.0), 0.24)
+    _draw_living_sprite(animal_draw_position, cell, animal_size, Vector2(0.0, -3.0))
 
 
 func _draw_farm_plot(plot_draw_position: Vector2, plot_id: int) -> void:
@@ -1527,14 +1507,20 @@ func _draw_waterways(chunk: Dictionary) -> void:
     for feature in chunk.get("waterways", []):
         var points: Array = feature.get("points", [])
         var width := float(feature.get("width", 18.0))
-        var kind := String(feature.get("kind", "stream"))
-        var water_color := Color("#438ba1") if kind == "river" else Color("#63a9b7")
         for i in range(1, points.size()):
             var a: Vector2 = points[i - 1]
             var b: Vector2 = points[i]
+            var segment := b - a
+            if segment.length_squared() < 1.0:
+                continue
+            var midpoint := (a + b) * 0.5
+            var angle := segment.angle()
             draw_line(a, b, Color("#b7b08a", 0.82), width + 9.0, true)
-            draw_line(a, b, water_color, width, true)
-            draw_line(a + Vector2(0, -width * 0.18), b + Vector2(0, -width * 0.18), Color("#a5d0d1", 0.58), 2.0, true)
+            draw_set_transform(midpoint, angle, Vector2(segment.length() / 256.0, maxf(width, 12.0) / 256.0))
+            draw_texture_rect_region(LIVING_ATLAS, Rect2(Vector2(-128.0, -128.0), Vector2(256.0, 256.0)), Rect2(Vector2.ZERO, Vector2(256.0, 256.0)))
+            draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+            draw_line(a + Vector2(0, -width * 0.18), b + Vector2(0, -width * 0.18), Color("#d2f0e4", 0.68), 2.4, true)
+            draw_line(a + Vector2(0, width * 0.22), b + Vector2(0, width * 0.22), Color("#28677c", 0.28), 1.6, true)
 
 
 func _distance_to_polyline(point: Vector2, points: Array) -> float:
@@ -1977,149 +1963,47 @@ func _is_animal_position_blocked(candidate: Vector2) -> bool:
     return false
 
 func _draw_animal(p: Vector2, animal: Dictionary) -> void:
-    var is_deer := String(animal["species"]) == "deer"
-    var animal_scale := 1.0 if is_deer else 0.72
-    var fur := Color("#a9784d") if is_deer else Color("#b88c61")
+    var species := StringName(str(animal.get("species", "deer")))
+    var cell := Vector2i(0, 3)
+    var animal_size := Vector2(56.0, 50.0)
+    match species:
+        &"deer":
+            cell = Vector2i(0, 3)
+            animal_size = Vector2(66.0, 58.0)
+        &"rabbit":
+            cell = Vector2i(1, 3)
+            animal_size = Vector2(49.0, 48.0)
+        &"fox":
+            cell = Vector2i(2, 3)
+            animal_size = Vector2(58.0, 50.0)
+        _:
+            cell = Vector2i(0, 3)
     var gait := sin(float(animal.get("walk_phase", 0.0)))
-    var bob := absf(gait) * (2.0 if is_deer else 1.5)
-    p.y -= bob
-    var shadow_size := Vector2(34.0, 12.0) if is_deer else Vector2(23.0, 9.0)
-    paint_oval(Rect2(p + Vector2(-shadow_size.x * 0.5, 7), shadow_size), Color(0.03, 0.05, 0.03, 0.25))
-    # Corpo e pernas em silhuetas simples, mantendo leitura em tela pequena.
-    paint_oval(Rect2(p + Vector2(-15.0 * animal_scale, -13.0 * animal_scale), Vector2(30.0 * animal_scale, 18.0 * animal_scale)), fur)
-    # Plano de luz e sombra suave dá volume ao pelo sem alterar a silhueta.
-    paint_oval(Rect2(p + Vector2(-10.0 * animal_scale, -12.0 * animal_scale), Vector2(18.0 * animal_scale, 5.0 * animal_scale)), fur.lightened(0.20))
-    draw_line(p + Vector2(-12.0 * animal_scale, -5.0 * animal_scale), p + Vector2(5.0 * animal_scale, -7.0 * animal_scale), fur.lightened(0.28), 1.2 * animal_scale, true)
-    draw_line(p + Vector2(-8.0 * animal_scale, 2.0 * animal_scale), p + Vector2(7.0 * animal_scale, 3.0 * animal_scale), fur.darkened(0.18), 1.1 * animal_scale, true)
-    draw_line(p + Vector2(-8.0 * animal_scale, -1.0 * animal_scale), p + Vector2(-10.0 * animal_scale, 9.0 * animal_scale + gait * 2.0 * animal_scale), Color("#594333"), 2.5 * animal_scale, true)
-    draw_line(p + Vector2(7.0 * animal_scale, -1.0 * animal_scale), p + Vector2(9.0 * animal_scale, 9.0 * animal_scale - gait * 2.0 * animal_scale), Color("#594333"), 2.5 * animal_scale, true)
-    draw_circle(p + Vector2(13.0 * animal_scale, -12.0 * animal_scale), 6.0 * animal_scale, fur)
-    draw_circle(p + Vector2(12.0 * animal_scale, -15.0 * animal_scale), 2.2 * animal_scale, fur.lightened(0.22))
-    draw_circle(p + Vector2(15.0 * animal_scale, -14.0 * animal_scale), 1.2 * animal_scale, Color("#241d18"))
-    draw_circle(p + Vector2(17.0 * animal_scale, -10.0 * animal_scale), 1.3 * animal_scale, fur.darkened(0.20))
-    if is_deer:
-        draw_line(p + Vector2(11, -19), p + Vector2(8, -27), Color("#76583b"), 2.0, true)
-        draw_line(p + Vector2(8, -27), p + Vector2(5, -30), Color("#76583b"), 1.5, true)
-        draw_line(p + Vector2(14, -19), p + Vector2(17, -27), Color("#76583b"), 2.0, true)
-        draw_line(p + Vector2(17, -27), p + Vector2(20, -30), Color("#76583b"), 1.5, true)
-    else:
-        draw_line(p + Vector2(11, -15), p + Vector2(9, -27), Color("#a9784d"), 3.0, true)
-        draw_line(p + Vector2(15, -15), p + Vector2(17, -27), Color("#a9784d"), 3.0, true)
+    p.y -= absf(gait) * 1.4
+    _draw_contact_shadow(p + Vector2(0.0, 8.0), Vector2(animal_size.x * 0.72, 12.0), 0.23)
+    _draw_living_sprite(p, cell, animal_size, Vector2(0.0, -3.0))
+
 
 func _draw_player(p: Vector2) -> void:
-    # A animação acompanha a velocidade real: começa e termina sem cortes bruscos.
-    var gait := sin(player_walk_phase) * player_walk_blend
-    var opposite_gait := sin(player_walk_phase + PI) * player_walk_blend
     var facing := player_visual_facing.normalized()
-    var is_back := facing.y < -0.35
-    var is_front := facing.y > 0.35
-    var is_side := absf(facing.x) > 0.35
-    var side_sign := signf(facing.x) if is_side else 1.0
+    var body_bob := absf(sin(player_walk_phase * 2.0)) * 1.4 * player_walk_blend
     var idle_breath := sin(player_idle_phase) * (1.0 - player_walk_blend)
-    var body_bob := absf(sin(player_walk_phase * 2.0)) * 1.35 * player_walk_blend + idle_breath * 0.42
-    var body_sway := gait * 1.05 + idle_breath * 0.22
-    p.y -= body_bob
-
-    _draw_contact_shadow(p + Vector2(1.0, 15.0 + body_bob), Vector2(43.0, 17.0), 0.34)
-    paint_oval(Rect2(p + Vector2(-18, 13 + body_bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.18))
-
+    var draw_position := p + Vector2(0.0, -body_bob - idle_breath * 0.4)
+    _draw_contact_shadow(draw_position + Vector2(1.0, 15.0), Vector2(43.0, 17.0), 0.34)
     if player_swimming:
-        draw_arc(p + Vector2(0.0, 8.0), 23.0 + sin(player_idle_phase * 1.3) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
-        draw_arc(p + Vector2(0.0, 8.0), 29.0, 0.0, TAU, 32, Color("#6fb4c4", 0.34), 1.5, true)
-
+        draw_arc(draw_position + Vector2(0.0, 8.0), 23.0 + sin(player_idle_phase * 1.3) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
+        draw_arc(draw_position + Vector2(0.0, 8.0), 29.0, 0.0, TAU, 32, Color("#6fb4c4", 0.34), 1.5, true)
     if player_dash_timer > 0.0:
         for trail_index in range(3):
-            var trail_start: Vector2 = p - player_dash_direction * (13.0 + float(trail_index) * 8.0)
+            var trail_start: Vector2 = draw_position - player_dash_direction * (13.0 + float(trail_index) * 8.0)
             draw_line(trail_start, trail_start - player_dash_direction * 14.0, Color(0.84, 0.91, 0.78, 0.30 - float(trail_index) * 0.07), 3.0, true)
-
-    # Pernas com joelhos e botas arredondadas; cada passada alterna o apoio.
-    var stride := 4.8 * player_walk_blend
-    var left_lift := maxf(0.0, sin(player_walk_phase)) * 2.8 * player_walk_blend
-    var right_lift := maxf(0.0, -sin(player_walk_phase)) * 2.8 * player_walk_blend
-    var left_hip := p + Vector2(-6.0, 6.0)
-    var left_knee := p + Vector2(-7.0 + gait * stride * 0.52, 13.0 - left_lift * 0.35)
-    var left_foot := p + Vector2(-9.0 + gait * stride, 20.0 - left_lift)
-    var right_hip := p + Vector2(6.0, 6.0)
-    var right_knee := p + Vector2(7.0 + opposite_gait * stride * 0.52, 13.0 - right_lift * 0.35)
-    var right_foot := p + Vector2(9.0 + opposite_gait * stride, 20.0 - right_lift)
-    var trouser_color := Color("#344b52") if not player_swimming else Color("#526d78")
-    _draw_player_limb(left_hip, left_knee, left_foot, trouser_color, Color("#202f35"), Color("#789097"), 7.0, 5.8)
-    _draw_player_limb(right_hip, right_knee, right_foot, trouser_color.lightened(0.06), Color("#202f35"), Color("#8ba0a2"), 7.0, 5.8)
-    paint_oval(Rect2(left_foot + Vector2(-4.0, -2.0), Vector2(10.0, 6.5)), Color("#46352a"))
-    paint_oval(Rect2(right_foot + Vector2(-4.0, -2.0), Vector2(10.0, 6.5)), Color("#514033"))
-    draw_line(left_foot + Vector2(-1.0, 0.0), left_foot + Vector2(3.0, -0.5), Color("#a47a51", 0.78), 1.2, true)
-    draw_line(right_foot + Vector2(-1.0, 0.0), right_foot + Vector2(3.0, -0.5), Color("#b0875c", 0.68), 1.2, true)
-
-    # Braço distante fica atrás do tronco e acompanha a perna oposta.
-    var body_center := p + Vector2(body_sway * 0.35, -8.0)
-    var far_shoulder := body_center + Vector2(-9.0, -16.0)
-    var far_elbow := body_center + Vector2(-13.0 - gait * 2.3, 0.0)
-    var far_hand := body_center + Vector2(-12.0 - gait * 3.6, 8.0)
-    _draw_player_limb(far_shoulder, far_elbow, far_hand, Color("#a96f4b"), Color("#714b37"), Color("#d2a080"), 6.8, 5.0)
-
-    # Silhueta orgânica: ombros, peito e cintura deixam de ser um polígono rígido.
-    draw_colored_polygon(_player_torso_shape(body_center, 1.12), Color("#172f3b"))
-    draw_colored_polygon(_player_torso_shape(body_center, 1.0), Color("#31596b"))
-    paint_oval(Rect2(body_center + Vector2(-8.5, -21.0), Vector2(15.0, 12.0)), Color("#477181", 0.62))
-    paint_oval(Rect2(body_center + Vector2(-10.0, -13.0), Vector2(7.0, 19.0)), Color("#416a78", 0.70))
-    paint_oval(Rect2(body_center + Vector2(5.0, -12.0), Vector2(5.0, 18.0)), Color("#1e3f4e", 0.52))
-
-    if is_back:
-        # Mochila de couro e costuras nas costas.
-        paint_oval(Rect2(body_center + Vector2(-8.0, -18.0), Vector2(16.0, 22.0)), Color("#654832"))
-        paint_oval(Rect2(body_center + Vector2(-6.0, -17.0), Vector2(12.0, 17.0)), Color("#98704b"))
-        draw_line(body_center + Vector2(-4.0, -15.0), body_center + Vector2(-4.0, -2.0), Color("#d0a475", 0.74), 1.5, true)
+    var hero_size := Vector2(48.0, 62.0)
+    if facing.x < -0.25:
+        draw_set_transform(draw_position, 0.0, Vector2(-1.0, 1.0))
+        draw_texture_rect(HERO_TEXTURE, Rect2(Vector2(-hero_size.x * 0.5, -hero_size.y * 0.72), hero_size), false)
+        draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     else:
-        # Costuras, gola e cinto com pequenas variações de luz.
-        draw_line(body_center + Vector2(-8.0, -15.0), body_center + Vector2(-6.0, 1.0), Color("#9bb9bd", 0.58), 1.4, true)
-        draw_line(body_center + Vector2(8.0, -14.0), body_center + Vector2(7.0, 1.0), Color("#1d3b49", 0.76), 1.8, true)
-        draw_line(body_center + Vector2(-8.0, 2.0), body_center + Vector2(8.0, 2.0), Color("#49382b"), 3.2, true)
-        draw_line(body_center + Vector2(-7.0, 1.0), body_center + Vector2(7.0, 1.0), Color("#9b744b", 0.75), 1.1, true)
-        draw_rect(Rect2(body_center + Vector2(-1.5, 0.0), Vector2(4.0, 4.0)), Color("#d5b16d"))
-        paint_oval(Rect2(body_center + Vector2(-13.0, -1.0), Vector2(6.0, 8.0)), Color("#76513a"))
-        draw_line(body_center + Vector2(-12.0, 1.0), body_center + Vector2(-10.0, 3.0), Color("#c08b58"), 1.2, true)
-
-    # Braço próximo, com cotovelo e mão arredondados.
-    var near_shoulder := body_center + Vector2(9.0, -16.0)
-    var near_elbow := body_center + Vector2(13.0 + gait * 2.3, 0.0)
-    var near_hand := body_center + Vector2(12.0 + gait * 3.6, 8.0)
-    _draw_player_limb(near_shoulder, near_elbow, near_hand, Color("#bf8966"), Color("#80563f"), Color("#e0ad88"), 7.0, 5.2)
-    draw_line(near_shoulder.lerp(near_elbow, 0.60), near_hand, Color("#e0ad88", 0.45), 1.1, true)
-
-    # Pescoço, orelhas e rosto modelados em volumes ovais suaves.
-    var head_center := body_center + Vector2(0.0, -26.5 + idle_breath * 0.22)
-    paint_oval(Rect2(head_center + Vector2(-4.5, 5.0), Vector2(9.0, 8.0)), Color("#80563f"))
-    paint_oval(Rect2(head_center + Vector2(-3.8, 3.7), Vector2(7.6, 7.0)), Color("#c08a65"))
-    draw_circle(head_center + Vector2(-7.2, 0.0), 3.0, Color("#a96f4b"))
-    draw_circle(head_center + Vector2(7.2, 0.0), 3.0, Color("#a96f4b"))
-    paint_oval(Rect2(head_center + Vector2(-8.2, -10.0), Vector2(16.4, 19.0)), Color("#a96f4b"))
-    paint_oval(Rect2(head_center + Vector2(-7.0, -9.0), Vector2(14.0, 16.5)), Color("#d5a17b"))
-    paint_oval(Rect2(head_center + Vector2(-5.0, -8.0), Vector2(5.0, 12.0)), Color("#e6b58f", 0.62))
-
-    # Cabelo em massas curvas em vez de recortes poligonais.
-    paint_oval(Rect2(head_center + Vector2(-9.2, -11.0), Vector2(18.4, 10.5)), Color("#403027"))
-    paint_oval(Rect2(head_center + Vector2(-7.8, -11.5), Vector2(8.0, 5.5)), Color("#654838"))
-    paint_oval(Rect2(head_center + Vector2(3.0, -9.0), Vector2(6.0, 8.0)), Color("#49372c"))
-    if is_back:
-        paint_oval(Rect2(head_center + Vector2(-8.5, -5.0), Vector2(17.0, 12.0)), Color("#49372c"))
-        draw_line(head_center + Vector2(-5.0, -8.0), head_center + Vector2(4.0, -9.0), Color("#896448", 0.72), 1.3, true)
-    elif is_side:
-        draw_circle(head_center + Vector2(side_sign * 3.6, -0.2), 1.25, Color("#30251f"))
-        draw_circle(head_center + Vector2(side_sign * 8.0, 2.0), 1.1, Color("#d5a17b"))
-    else:
-        if is_front:
-            draw_circle(head_center + Vector2(-3.0, 1.0), 1.15, Color("#30251f"))
-            draw_circle(head_center + Vector2(3.0, 1.0), 1.15, Color("#30251f"))
-        else:
-            draw_circle(head_center + Vector2(-2.5, 1.0), 1.0, Color("#30251f"))
-
-    # Reflexos discretos e animação de ferramenta preservada.
-    draw_line(head_center + Vector2(-5.5, -7.0), head_center + Vector2(-2.5, -8.0), Color("#e6bd98", 0.64), 1.1, true)
-    if tool_swing_timer > 0.0:
-        var swing_alpha: float = clampf(tool_swing_timer / 0.20, 0.0, 1.0)
-        var swing_center: Vector2 = p + player_facing * 22.0 + Vector2(0.0, -10.0)
-        var facing_angle: float = player_facing.angle()
-        draw_arc(swing_center, 22.0, facing_angle - 0.72, facing_angle + 0.72, 20, Color(0.96, 0.86, 0.63, swing_alpha), 3.0, true)
+        draw_texture_rect(HERO_TEXTURE, Rect2(draw_position - Vector2(hero_size.x * 0.5, hero_size.y * 0.72), hero_size), false)
 
 
 func _draw_player_limb(start: Vector2, joint: Vector2, finish: Vector2, base_color: Color, shadow_color: Color, highlight_color: Color, upper_width: float, lower_width: float) -> void:
@@ -2296,6 +2180,12 @@ func _draw_hostile(center: Vector2, enemy: Dictionary) -> void:
 func _draw_contact_shadow(center: Vector2, shadow_size: Vector2, opacity: float = 0.26) -> void:
     paint_oval(Rect2(center - shadow_size * 0.5, shadow_size), Color(0.025, 0.04, 0.025, opacity))
     draw_arc(center + Vector2(0.0, 1.0), shadow_size.x * 0.43, 0.12, PI - 0.12, 20, Color(0.02, 0.035, 0.02, opacity * 0.42), 1.5, true)
+
+
+func _draw_living_sprite(center: Vector2, cell: Vector2i, size: Vector2, offset: Vector2 = Vector2.ZERO) -> void:
+    var source := Rect2(Vector2(cell) * 256.0, Vector2(256.0, 256.0))
+    var destination := Rect2(center + offset - size * 0.5, size)
+    draw_texture_rect_region(LIVING_ATLAS, destination, source)
 
 
 func _draw_atlas_sprite(center: Vector2, source: Vector2, size: Vector2, offset: Vector2 = Vector2.ZERO) -> void:
