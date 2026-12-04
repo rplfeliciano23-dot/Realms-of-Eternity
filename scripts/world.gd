@@ -454,7 +454,8 @@ func _craft_campfire() -> void:
         _show_message("Fogueira construída!")
     else:
         _show_message("Machado: 3 gravetos + 2 pedrinhas. Picareta: 2 gravetos + 3 pedrinhas.")
-    _save_game(false); queue_redraw()
+    _save_game(false)
+    queue_redraw()
 
 
 func _save_game(show_feedback: bool = true) -> void:
