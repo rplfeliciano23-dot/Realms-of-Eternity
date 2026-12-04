@@ -751,7 +751,7 @@ func _farm_action() -> void:
             _show_message("Esse canteiro ainda está vazio. Plante uma semente primeiro.")
     else:
         var tile := Vector2i(roundi(player_position.x / 48.0), roundi(player_position.y / 48.0))
-        var plot_id := farming_system.create_plot(tile)
+        var plot_id: int = farming_system.create_plot(tile)
         if farming_system.plant(plot_id, &"carrot", farm_inventory):
             _show_message("Cenoura plantada! Use FAZENDA para regar e PEGAR para colher.")
         else:
