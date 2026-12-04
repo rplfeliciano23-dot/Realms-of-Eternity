@@ -1648,9 +1648,14 @@ func _draw_basic_shelter(p: Vector2) -> void:
 
 func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool, door_open: bool = false) -> void:
     var alpha := 0.42 if ghost else 1.0
+    if not ghost:
+        _draw_contact_shadow(p + Vector2(2.0, 8.0), Vector2(54.0, 24.0), 0.28)
     var base := Rect2(p + Vector2(-22, -20), Vector2(44, 40))
     match block_id:
         &"foundation_stone":
+            # Lateral escura e face superior iluminada criam volume 2.5D.
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-22, 13), p + Vector2(20, 13), p + Vector2(24, 19), p + Vector2(-18, 19)]), Color(0.25, 0.29, 0.27, alpha))
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-22, -20), p + Vector2(18, -20), p + Vector2(22, -14), p + Vector2(-18, -14)]), Color(0.72, 0.75, 0.68, alpha))
             draw_rect(base, Color(0.43, 0.47, 0.43, alpha))
             draw_rect(Rect2(base.position + Vector2(3, 3), base.size - Vector2(6, 6)), Color(0.62, 0.65, 0.58, alpha), false, 2.0)
             draw_line(p + Vector2(-18, -4), p + Vector2(18, -4), Color(0.30, 0.34, 0.31, alpha), 2.0)
@@ -1932,7 +1937,8 @@ func _draw_player(p: Vector2) -> void:
     var arm_swing := gait * 3.5
     p.y -= bob
 
-    paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
+    _draw_contact_shadow(p + Vector2(1.0, 15.0 + bob), Vector2(43.0, 17.0), 0.34)
+    paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.18))
     if player_swimming:
         draw_arc(p + Vector2(0.0, 8.0), 23.0 + sin(player_walk_phase * 0.7) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
         draw_arc(p + Vector2(0.0, 8.0), 29.0, 0.0, TAU, 32, Color("#6fb4c4", 0.34), 1.5, true)
@@ -2010,24 +2016,32 @@ func _draw_stick(p: Vector2) -> void:
     draw_line(p + Vector2(-4, 2), p + Vector2(5, -2), Color("#b58a59"), 1.4, true)
 
 func _draw_small_rock(p: Vector2) -> void:
+    _draw_contact_shadow(p + Vector2(2.0, 5.0), Vector2(23.0, 9.0), 0.25)
     draw_colored_polygon(PackedVector2Array([p + Vector2(-7, 2), p + Vector2(-4, -4), p + Vector2(2, -6), p + Vector2(8, -1), p + Vector2(6, 5), p + Vector2(-3, 6)]), Color("#929b91"))
     draw_line(p + Vector2(-3, -2), p + Vector2(2, -4), Color("#d0d3c7"), 1.5, true)
 
 func _draw_log_drop(p: Vector2) -> void:
+    _draw_contact_shadow(p + Vector2(1.0, 5.0), Vector2(32.0, 10.0), 0.22)
     draw_line(p + Vector2(-13, 0), p + Vector2(13, 0), Color("#68452d"), 8.0, true)
     draw_line(p + Vector2(-13, 0), p + Vector2(13, 0), Color("#a87849"), 5.0, true)
     draw_circle(p + Vector2(-13, 0), 4.0, Color("#d3a16b"))
 
 func _draw_tree(p: Vector2) -> void:
+    # Sombra projetada para baixo-direita reforça a altura da copa.
+    _draw_contact_shadow(p + Vector2(7.0, 8.0), Vector2(82.0, 27.0), 0.30)
     # Varia carvalho, pinheiro e árvore jovem; a posição mantém a ordenação Y.
     var variant := absi(roundi(p.x + p.y)) % 3
     _draw_atlas_sprite(p, Vector2(float(variant) * ATLAS_CELL, 0), Vector2(112, 126), Vector2(0, -8))
+    draw_line(p + Vector2(-5, -2), p + Vector2(-7, -37), Color("#d1b18a", 0.30), 2.0, true)
 
 func _draw_bush(p: Vector2) -> void:
     _draw_atlas_sprite(p, Vector2(768, 0), Vector2(78, 66), Vector2(0, -3))
 
 func _draw_rock(p: Vector2) -> void:
+    _draw_contact_shadow(p + Vector2(5.0, 8.0), Vector2(58.0, 20.0), 0.34)
     _draw_atlas_sprite(p, Vector2(0, 256), Vector2(68, 56), Vector2(0, -3))
+    draw_line(p + Vector2(-17, -5), p + Vector2(-7, -17), Color("#eef0df", 0.30), 2.0, true)
+    draw_line(p + Vector2(-7, -17), p + Vector2(6, -19), Color("#eef0df", 0.18), 1.5, true)
 
 
 func _ore_tint(ore_id: StringName) -> Color:
@@ -2087,6 +2101,11 @@ func _draw_hostile(center: Vector2, enemy: Dictionary) -> void:
     draw_circle(center + Vector2(-5, -2), 2.0, Color("#263126"))
     draw_circle(center + Vector2(6, -2), 2.0, Color("#263126"))
     draw_arc(center + Vector2(0, 3), 4.0, 0.15, 2.95, 12, Color("#36513a"), 1.4)
+
+
+func _draw_contact_shadow(center: Vector2, shadow_size: Vector2, opacity: float = 0.26) -> void:
+    paint_oval(Rect2(center - shadow_size * 0.5, shadow_size), Color(0.025, 0.04, 0.025, opacity))
+    draw_arc(center + Vector2(0.0, 1.0), shadow_size.x * 0.43, 0.12, PI - 0.12, 20, Color(0.02, 0.035, 0.02, opacity * 0.42), 1.5, true)
 
 
 func _draw_atlas_sprite(center: Vector2, source: Vector2, size: Vector2, offset: Vector2 = Vector2.ZERO) -> void:
