@@ -242,7 +242,7 @@ func _handle_action_touch(pos: Vector2) -> void:
         if Rect2(690.0, 92.0, 250.0, 300.0).has_point(pos):
             _handle_build_menu_touch(pos)
             return
-        if pos.x > 690.0 or pos.distance_to(JOY_CENTER) <= 100.0:
+        if pos.x < 180.0 or pos.x > 690.0 or pos.y < 135.0 or pos.y > 465.0 or pos.distance_to(JOY_CENTER) <= 100.0:
             return
         _place_blueprint_at(pos + camera_offset)
         return
