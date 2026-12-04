@@ -3,6 +3,8 @@ extends Node2D
 # Arte original em SVG: terreno tilavel e atlas compartilhado de objetos.
 const GROUND_TILE_TEXTURE: Texture2D = preload("res://art/hd/grass_tile.svg")
 const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
+const FARMING_SCRIPT = preload("res://scripts/systems/farming_system.gd")
+const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
 const ATLAS_CELL := 256.0
 
 # WILD FRONTIER 2D - mundo inicial para Android.
@@ -22,6 +24,7 @@ const INVENTORY_CENTER := Vector2(850.0, 135.0)
 const COLLECT_CENTER := Vector2(850.0, 225.0)
 const ATTACK_CENTER := Vector2(850.0, 315.0)
 const CRAFT_CENTER := Vector2(850.0, 405.0)
+const FARM_CENTER := Vector2(735.0, 405.0)
 const ACTION_RADIUS := 38.0
 const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 300.0)
 const INTERACTION_RANGE := 82.0
@@ -58,6 +61,8 @@ var fauna_update_accumulator := 0.0
 var message := ""
 var message_time := 0.0
 var inventory_open := false
+var farming_system: Variant
+var farm_inventory: Variant
 
 var harvest_trees: Array[Vector2] = [
     Vector2(255, 220), Vector2(585, 165), Vector2(900, 75)
@@ -77,6 +82,7 @@ var animals: Array[Dictionary] = [
 
 func _ready() -> void:
     rng.seed = WORLD_SEED
+    _setup_farming()
     _load_game()
     _refresh_loaded_chunks()
     _update_camera()
@@ -109,6 +115,9 @@ func _process(delta: float) -> void:
     if day_clock >= 1.0:
         day_clock -= 1.0
         day_number += 1
+        if farming_system != null:
+            farming_system.advance_day(false)
+            _show_message("Um novo dia começou. Confira suas plantações!")
 
     survival_tick += delta
     if survival_tick >= 1.0:
@@ -216,6 +225,8 @@ func _handle_action_touch(pos: Vector2) -> void:
         _attack_nearest_target()
     elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
         _craft_campfire()
+    elif pos.distance_to(FARM_CENTER) <= ACTION_RADIUS:
+        _farm_action()
     else:
         queue_redraw()
 
@@ -227,6 +238,10 @@ func _update_joystick(pos: Vector2) -> void:
     queue_redraw()
 
 func _collect_nearest() -> void:
+    if _harvest_nearest_crop():
+        _save_game(false)
+        queue_redraw()
+        return
     var nearest_distance := INF
     var target_kind := ""
     var target_position := Vector2.ZERO
@@ -467,6 +482,8 @@ func _save_game(show_feedback: bool = true) -> void:
     var data := {
         "wood": wood,
         "stone": stone,
+        "farm_inventory": farm_inventory.to_save() if farm_inventory != null else {},
+        "farming": farming_system.to_save() if farming_system != null else {},
         "berries": berries,
         "meat": meat,
         "sticks": sticks,
@@ -540,6 +557,119 @@ func _load_game() -> void:
         harvest_rocks = _data_to_vectors(parsed.get("harvest_rocks", null), harvest_rocks)
         campfires = _data_to_vectors(parsed.get("campfires", null), campfires)
         harvested_chunk_positions = _data_to_vectors(parsed.get("harvested_chunk_positions", null), harvested_chunk_positions)
+        if farm_inventory != null and parsed.has("farm_inventory"):
+            farm_inventory.load_save(parsed.get("farm_inventory", {}))
+        if farming_system != null and parsed.has("farming"):
+            farming_system.load_save(parsed.get("farming", {}))
+
+func _setup_farming() -> void:
+    farming_system = FARMING_SCRIPT.new()
+    farm_inventory = INVENTORY_SCRIPT.new(24, 99)
+    # Pequeno kit inicial para ensinar o ciclo de cultivo sem depender de menus externos.
+    farm_inventory.add(&"seed_carrot", 4)
+    farm_inventory.add(&"seed_tomato", 2)
+    farm_inventory.add(&"seed_wheat", 2)
+
+
+func _farm_action() -> void:
+    if farming_system == null or farm_inventory == null:
+        _show_message("Sistema de fazenda indisponível.")
+        return
+    var nearest_id := -1
+    var nearest_distance := INF
+    for plot_id in farming_system.plots:
+        var plot: Dictionary = farming_system.plots[plot_id]
+        var tile: Vector2i = plot.get("tile", Vector2i.ZERO)
+        var plot_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+        var distance := player_position.distance_to(plot_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_id = int(plot_id)
+
+    if nearest_id >= 0 and nearest_distance <= INTERACTION_RANGE + 20.0:
+        if farming_system.water(nearest_id):
+            _show_message("Canteiro regado. A cultura cresce com a passagem dos dias.")
+        else:
+            _show_message("Esse canteiro ainda está vazio. Plante uma semente primeiro.")
+    else:
+        var tile := Vector2i(roundi(player_position.x / 48.0), roundi(player_position.y / 48.0))
+        var plot_id := farming_system.create_plot(tile)
+        if farming_system.plant(plot_id, &"carrot", farm_inventory):
+            _show_message("Cenoura plantada! Use FAZENDA para regar e PEGAR para colher.")
+        else:
+            farming_system.remove_plot(plot_id)
+            _show_message("Você precisa de uma semente de cenoura para plantar.")
+    _save_game(false)
+    queue_redraw()
+
+
+func _harvest_nearest_crop() -> bool:
+    if farming_system == null or farm_inventory == null:
+        return false
+    var nearest_id := -1
+    var nearest_distance := INF
+    for plot_id in farming_system.plots:
+        var plot: Dictionary = farming_system.plots[plot_id]
+        var tile: Vector2i = plot.get("tile", Vector2i.ZERO)
+        var plot_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+        var distance := player_position.distance_to(plot_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_id = int(plot_id)
+    if nearest_id < 0 or nearest_distance > INTERACTION_RANGE + 20.0:
+        return false
+    if farming_system.is_ready(nearest_id):
+        if farming_system.harvest(nearest_id, farm_inventory):
+            _show_message("Colheita realizada! Seus alimentos estão na mochila.")
+        else:
+            _show_message("Mochila cheia. Libere espaço antes de colher.")
+        return true
+    return false
+
+
+func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
+    if farming_system == null or not farming_system.plots.has(plot_id):
+        return
+    var plot: Dictionary = farming_system.plots[plot_id]
+    var rect := Rect2(position + Vector2(-19, -12), Vector2(38, 24))
+    draw_rect(rect, Color("#59402b"))
+    draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#765338"))
+    var crop_id := StringName(str(plot.get("crop_id", "")))
+    if crop_id == &"":
+        return
+    var stage := farming_system.growth_stage(plot_id)
+    var leaf_color := Color("#5b9a48")
+    var fruit_color := Color("#e7a83e")
+    match crop_id:
+        &"tomato":
+            fruit_color = Color("#d9573f")
+        &"wheat":
+            leaf_color = Color("#a9a04e")
+            fruit_color = Color("#e0c16b")
+        &"carrot":
+            fruit_color = Color("#e58a39")
+    var height := 5.0 + float(stage) * 5.0
+    for plant_index in range(3):
+        var x_offset := -10.0 + float(plant_index) * 10.0
+        var base := position + Vector2(x_offset, 4)
+        draw_line(base, base + Vector2(0, -height), Color("#47713b"), 2.0, true)
+        draw_colored_polygon(PackedVector2Array([
+            base + Vector2(0, -height * 0.55),
+            base + Vector2(-7, -height * 0.72),
+            base + Vector2(-2, -height),
+            base + Vector2(2, -height * 0.75)
+        ]), leaf_color)
+        draw_colored_polygon(PackedVector2Array([
+            base + Vector2(0, -height * 0.55),
+            base + Vector2(7, -height * 0.72),
+            base + Vector2(2, -height),
+            base + Vector2(-2, -height * 0.75)
+        ]), leaf_color)
+        if stage >= 2:
+            draw_circle(base + Vector2(0, -height - 2), 3.2, fruit_color)
+    if bool(plot.get("watered", false)):
+        draw_circle(position + Vector2(14, 7), 2.0, Color("#6db5cf"))
+
 
 func _show_message(value: String) -> void:
     message = value
@@ -709,6 +839,13 @@ func _draw_sorted_world_objects() -> void:
             objects.append({"kind": "tree", "position": p})
         for p in chunk["rocks"]:
             objects.append({"kind": "rock", "position": p})
+    if farming_system != null:
+        for plot_id in farming_system.plots:
+            var plot_data: Dictionary = farming_system.plots[plot_id]
+            var tile: Vector2i = plot_data.get("tile", Vector2i.ZERO)
+            var plot_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            if _position_is_visible(plot_position):
+                objects.append({"kind": "farm_plot", "position": plot_position, "plot_id": int(plot_id)})
     for p in harvest_trees:
         if _position_is_visible(p):
             objects.append({"kind": "tree", "position": p})
@@ -750,6 +887,8 @@ func _draw_sorted_world_objects() -> void:
                 _draw_animal(p, item["animal"])
             "player":
                 _draw_player(p)
+            "farm_plot":
+                _draw_farm_plot(p, int(item["plot_id"]))
 
 func _draw_night_overlay() -> void:
     var daylight := (sin((day_clock - 0.25) * TAU) + 1.0) * 0.5
@@ -781,6 +920,11 @@ func _draw_inventory_panel() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(625, 371), str(berries) + " / " + str(meat), HORIZONTAL_ALIGNMENT_RIGHT, -1, 18, Color("#f2d39b"))
     draw_string(ThemeDB.fallback_font, Vector2(285, 394), "GRAVETOS: " + str(sticks) + "  PEDRINHAS: " + str(loose_stones), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
     draw_string(ThemeDB.fallback_font, Vector2(285, 416), "MACHADO: " + ("SIM" if has_axe else "NÃO") + "  PICARETA: " + ("SIM" if has_pickaxe else "NÃO"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 438), "SEMENTES: %d  CENOURAS: %d  CANTEIROS: %d" % [
+        farm_inventory.count(&"seed_carrot") if farm_inventory != null else 0,
+        farm_inventory.count(&"carrot") if farm_inventory != null else 0,
+        farming_system.plots.size() if farming_system != null else 0
+    ], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#c9dcae"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(640, 178), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
@@ -984,6 +1128,7 @@ func _draw_touch_controls() -> void:
     _draw_action_button(COLLECT_CENTER, "PEGAR")
     _draw_action_button(ATTACK_CENTER, "ATACAR")
     _draw_action_button(CRAFT_CENTER, "CRIAR")
+    _draw_action_button(FARM_CENTER, "FAZENDA")
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
     draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
     var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
