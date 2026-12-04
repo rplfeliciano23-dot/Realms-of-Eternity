@@ -22,8 +22,10 @@ const PLAYER_SPEED := 190.0
 const SWIM_SPEED := 112.0
 const SWIM_BREATH_DRAIN := 10.0
 const SWIM_BREATH_RECOVERY := 17.0
-const PLAYER_ACCELERATION := 920.0
-const PLAYER_DECELERATION := 1280.0
+const PLAYER_ACCELERATION := 640.0
+const PLAYER_DECELERATION := 760.0
+const PLAYER_TURN_ACCELERATION := 720.0
+const PLAYER_FACING_RESPONSE := 11.0
 const DASH_SPEED := 390.0
 const DASH_DURATION := 0.18
 const DASH_COOLDOWN := 1.05
@@ -47,7 +49,11 @@ var camera_shake_phase := 0.0
 var player_position := Vector2(480.0, 255.0)
 var player_velocity := Vector2.ZERO
 var player_facing := Vector2.DOWN
+var player_visual_facing := Vector2.DOWN
 var player_walk_phase := 0.0
+var player_walk_blend := 0.0
+var player_idle_phase := 0.0
+var player_idle_redraw_timer := 0.0
 var player_dash_timer := 0.0
 var player_dash_cooldown := 0.0
 var player_dash_direction := Vector2.DOWN
@@ -160,18 +166,32 @@ func _process(delta: float) -> void:
             movement_speed *= 0.62
         var target_velocity: Vector2 = movement * movement_speed
         if movement.length() > 0.08:
-            player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * (0.72 if player_swimming else 1.0) * delta)
+            var is_turning_against_momentum := player_velocity.length() > 22.0 and player_velocity.normalized().dot(movement.normalized()) < 0.55
+            var acceleration_rate: float = PLAYER_TURN_ACCELERATION if is_turning_against_momentum else PLAYER_ACCELERATION
+            if player_swimming:
+                acceleration_rate *= 0.74
+            player_velocity = player_velocity.move_toward(target_velocity, acceleration_rate * delta)
             player_facing = movement.normalized()
         else:
             player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
+
+    var facing_blend := 1.0 - exp(-PLAYER_FACING_RESPONSE * delta)
+    player_visual_facing = player_visual_facing.lerp(player_facing, facing_blend).normalized()
+    if player_visual_facing.length_squared() < 0.01:
+        player_visual_facing = player_facing
+    player_idle_phase += delta * 1.7
 
     tool_swing_timer = maxf(0.0, tool_swing_timer - delta)
     _move_player_with_collisions(delta)
     _refresh_loaded_chunks()
     _update_camera(delta)
 
-    if player_velocity.length() > 8.0:
-        player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
+    var movement_ratio := clampf(player_velocity.length() / PLAYER_SPEED, 0.0, 1.0)
+    var gait_target := movement_ratio
+    var gait_response := 1.0 - exp(-(8.0 if gait_target > player_walk_blend else 10.0) * delta)
+    player_walk_blend = lerpf(player_walk_blend, gait_target, gait_response)
+    if player_velocity.length() > 3.0 and player_walk_blend > 0.01:
+        player_walk_phase += delta * lerpf(5.0, 10.8, movement_ratio)
     if player_velocity.length() > 54.0 and not is_player_dashing and not player_swimming:
         footstep_dust_timer -= delta
         if footstep_dust_timer <= 0.0:
@@ -228,7 +248,16 @@ func _process(delta: float) -> void:
 
     _update_feedback_particles(delta)
     _update_interaction_hint()
-    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved or adventure_changed or not feedback_particles.is_empty() or camera_shake_trauma > 0.0:
+    var idle_redraw := false
+    if player_velocity.length() <= 0.5:
+        player_idle_redraw_timer -= delta
+        if player_idle_redraw_timer <= 0.0:
+            player_idle_redraw_timer = 0.10
+            idle_redraw = true
+    else:
+        player_idle_redraw_timer = 0.0
+
+    if player_velocity.length() > 0.5 or player_walk_blend > 0.01 or idle_redraw or message_time > 0.0 or fauna_moved or adventure_changed or not feedback_particles.is_empty() or camera_shake_trauma > 0.0:
         queue_redraw()
 
 func _move_player_with_collisions(delta: float) -> void:
@@ -1978,112 +2007,185 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
         draw_line(p + Vector2(15, -15), p + Vector2(17, -27), Color("#a9784d"), 3.0, true)
 
 func _draw_player(p: Vector2) -> void:
-    # Personagem com leitura direcional em quatro lados e oito diagonais.
-    var moving := player_velocity.length() > 8.0
-    var gait := sin(player_walk_phase) if moving else 0.0
-    var bob := absf(gait) * 2.2
-    var facing := player_facing.normalized()
+    # A animação acompanha a velocidade real: começa e termina sem cortes bruscos.
+    var gait := sin(player_walk_phase) * player_walk_blend
+    var opposite_gait := sin(player_walk_phase + PI) * player_walk_blend
+    var facing := player_visual_facing.normalized()
     var is_back := facing.y < -0.35
     var is_front := facing.y > 0.35
     var is_side := absf(facing.x) > 0.35
     var side_sign := signf(facing.x) if is_side else 1.0
-    var leg_swing := gait * 5.0
-    var arm_swing := gait * 3.5
-    p.y -= bob
+    var idle_breath := sin(player_idle_phase) * (1.0 - player_walk_blend)
+    var body_bob := absf(sin(player_walk_phase * 2.0)) * 1.35 * player_walk_blend + idle_breath * 0.42
+    var body_sway := gait * 1.05 + idle_breath * 0.22
+    p.y -= body_bob
 
-    _draw_contact_shadow(p + Vector2(1.0, 15.0 + bob), Vector2(43.0, 17.0), 0.34)
-    paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.18))
+    _draw_contact_shadow(p + Vector2(1.0, 15.0 + body_bob), Vector2(43.0, 17.0), 0.34)
+    paint_oval(Rect2(p + Vector2(-18, 13 + body_bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.18))
+
     if player_swimming:
-        draw_arc(p + Vector2(0.0, 8.0), 23.0 + sin(player_walk_phase * 0.7) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
+        draw_arc(p + Vector2(0.0, 8.0), 23.0 + sin(player_idle_phase * 1.3) * 2.0, 0.0, TAU, 32, Color("#a9dce0", 0.72), 2.5, true)
         draw_arc(p + Vector2(0.0, 8.0), 29.0, 0.0, TAU, 32, Color("#6fb4c4", 0.34), 1.5, true)
+
     if player_dash_timer > 0.0:
         for trail_index in range(3):
             var trail_start: Vector2 = p - player_dash_direction * (13.0 + float(trail_index) * 8.0)
             draw_line(trail_start, trail_start - player_dash_direction * 14.0, Color(0.84, 0.91, 0.78, 0.30 - float(trail_index) * 0.07), 3.0, true)
 
-    # Pernas e botas: na água ficam parcialmente submersas.
-    if not player_swimming:
-        draw_line(p + Vector2(-7, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
-        draw_line(p + Vector2(7, 10), p + Vector2(10 - leg_swing, 19), Color("#44342b"), 5.0, true)
-    else:
-        draw_line(p + Vector2(-7, 12), p + Vector2(-10 + leg_swing, 18), Color("#526d78"), 4.0, true)
-        draw_line(p + Vector2(7, 12), p + Vector2(10 - leg_swing, 18), Color("#526d78"), 4.0, true)
+    # Pernas com joelhos e botas arredondadas; cada passada alterna o apoio.
+    var stride := 4.8 * player_walk_blend
+    var left_lift := maxf(0.0, sin(player_walk_phase)) * 2.8 * player_walk_blend
+    var right_lift := maxf(0.0, -sin(player_walk_phase)) * 2.8 * player_walk_blend
+    var left_hip := p + Vector2(-6.0, 6.0)
+    var left_knee := p + Vector2(-7.0 + gait * stride * 0.52, 13.0 - left_lift * 0.35)
+    var left_foot := p + Vector2(-9.0 + gait * stride, 20.0 - left_lift)
+    var right_hip := p + Vector2(6.0, 6.0)
+    var right_knee := p + Vector2(7.0 + opposite_gait * stride * 0.52, 13.0 - right_lift * 0.35)
+    var right_foot := p + Vector2(9.0 + opposite_gait * stride, 20.0 - right_lift)
+    var trouser_color := Color("#344b52") if not player_swimming else Color("#526d78")
+    _draw_player_limb(left_hip, left_knee, left_foot, trouser_color, Color("#202f35"), Color("#789097"), 7.0, 5.8)
+    _draw_player_limb(right_hip, right_knee, right_foot, trouser_color.lightened(0.06), Color("#202f35"), Color("#8ba0a2"), 7.0, 5.8)
+    paint_oval(Rect2(left_foot + Vector2(-4.0, -2.0), Vector2(10.0, 6.5)), Color("#46352a"))
+    paint_oval(Rect2(right_foot + Vector2(-4.0, -2.0), Vector2(10.0, 6.5)), Color("#514033"))
+    draw_line(left_foot + Vector2(-1.0, 0.0), left_foot + Vector2(3.0, -0.5), Color("#a47a51", 0.78), 1.2, true)
+    draw_line(right_foot + Vector2(-1.0, 0.0), right_foot + Vector2(3.0, -0.5), Color("#b0875c", 0.68), 1.2, true)
 
-    # Braços acompanham os passos, com deslocamento lateral ao olhar de perfil.
-    var arm_offset := Vector2(side_sign * 2.0, 0.0) if is_side else Vector2.ZERO
-    draw_line(p + Vector2(-12, -4) + arm_offset, p + Vector2(-17 + arm_swing, 5), Color("#b88763"), 5.0, true)
-    draw_line(p + Vector2(12, -4) + arm_offset, p + Vector2(16 - arm_swing, 4), Color("#b88763"), 5.0, true)
+    # Braço distante fica atrás do tronco e acompanha a perna oposta.
+    var body_center := p + Vector2(body_sway * 0.35, -8.0)
+    var far_shoulder := body_center + Vector2(-9.0, -16.0)
+    var far_elbow := body_center + Vector2(-13.0 - gait * 2.3, 0.0)
+    var far_hand := body_center + Vector2(-12.0 - gait * 3.6, 8.0)
+    _draw_player_limb(far_shoulder, far_elbow, far_hand, Color("#a96f4b"), Color("#714b37"), Color("#d2a080"), 6.8, 5.0)
 
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-14, -5), p + Vector2(-10, -17), p + Vector2(0, -21),
-        p + Vector2(12, -14), p + Vector2(15, 6), p + Vector2(7, 14),
-        p + Vector2(-9, 13), p + Vector2(-16, 5)
-    ]), Color("#24445a"))
-    # Volume do traje: lateral em sombra, costuras e planos de luz pintados.
-    if is_back:
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-10, -12), p + Vector2(-8, -22), p + Vector2(8, -22),
-            p + Vector2(12, -10), p + Vector2(10, 5), p + Vector2(-9, 5)
-        ]), Color("#684b36"))
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-7, -17), p + Vector2(5, -19), p + Vector2(8, -8),
-            p + Vector2(6, 1), p + Vector2(-6, 1)
-        ]), Color("#98704b"))
-        draw_line(p + Vector2(-4, -16), p + Vector2(-4, -2), Color("#c49a69", 0.72), 1.5, true)
-    else:
-        draw_line(p + Vector2(-9, -13), p + Vector2(-6, 4), Color("#8fb0bd", 0.52), 1.5, true)
-        draw_line(p + Vector2(8, -12), p + Vector2(7, 3), Color("#193748", 0.65), 2.0, true)
-
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(5, -16), p + Vector2(11, -12), p + Vector2(14, 5),
-        p + Vector2(7, 12), p + Vector2(3, 7), p + Vector2(7, -3)
-    ]), Color("#183447", 0.52))
-    draw_line(p + Vector2(-7, -12), p + Vector2(-4, 1), Color("#8eb0bd", 0.72), 2.0, true)
-    draw_line(p + Vector2(-5, 5), p + Vector2(7, 5), Color("#4a3829"), 3.5, true)
-    draw_rect(Rect2(p + Vector2(-1.5, 3.5), Vector2(4, 4)), Color("#d5b16d"))
-    draw_circle(p + Vector2(-12, 1), 3.2, Color("#76513a"))
-    draw_line(p + Vector2(-13, 0), p + Vector2(-11, 2), Color("#c08b58"), 1.2, true)
-
-    draw_circle(p + Vector2(0, -27), 10, Color("#a96f4b"))
-    draw_circle(p + Vector2(0, -29), 9, Color("#d5a17b"))
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(1, -36), p + Vector2(8, -35), p + Vector2(8, -28),
-        p + Vector2(3, -25), p + Vector2(1, -29)
-    ]), Color("#b9825f", 0.42))
-    draw_line(p + Vector2(-6, -35), p + Vector2(-2, -38), Color("#f0c39a", 0.72), 1.4, true)
+    # Silhueta orgânica: ombros, peito e cintura deixam de ser um polígono rígido.
+    draw_colored_polygon(_player_torso_shape(body_center, 1.12), Color("#172f3b"))
+    draw_colored_polygon(_player_torso_shape(body_center, 1.0), Color("#31596b"))
+    paint_oval(Rect2(body_center + Vector2(-8.5, -21.0), Vector2(15.0, 12.0)), Color("#477181", 0.62))
+    paint_oval(Rect2(body_center + Vector2(-10.0, -13.0), Vector2(7.0, 19.0)), Color("#416a78", 0.70))
+    paint_oval(Rect2(body_center + Vector2(5.0, -12.0), Vector2(5.0, 18.0)), Color("#1e3f4e", 0.52))
 
     if is_back:
-        # Costas: cabelo e gola substituem os olhos da vista frontal.
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
-            p + Vector2(12, -35), p + Vector2(7, -28), p + Vector2(-5, -27)
-        ]), Color("#49372c"))
-        draw_line(p + Vector2(-7, -20), p + Vector2(7, -20), Color("#a96f4b"), 2.0, true)
+        # Mochila de couro e costuras nas costas.
+        paint_oval(Rect2(body_center + Vector2(-8.0, -18.0), Vector2(16.0, 22.0)), Color("#654832"))
+        paint_oval(Rect2(body_center + Vector2(-6.0, -17.0), Vector2(12.0, 17.0)), Color("#98704b"))
+        draw_line(body_center + Vector2(-4.0, -15.0), body_center + Vector2(-4.0, -2.0), Color("#d0a475", 0.74), 1.5, true)
+    else:
+        # Costuras, gola e cinto com pequenas variações de luz.
+        draw_line(body_center + Vector2(-8.0, -15.0), body_center + Vector2(-6.0, 1.0), Color("#9bb9bd", 0.58), 1.4, true)
+        draw_line(body_center + Vector2(8.0, -14.0), body_center + Vector2(7.0, 1.0), Color("#1d3b49", 0.76), 1.8, true)
+        draw_line(body_center + Vector2(-8.0, 2.0), body_center + Vector2(8.0, 2.0), Color("#49382b"), 3.2, true)
+        draw_line(body_center + Vector2(-7.0, 1.0), body_center + Vector2(7.0, 1.0), Color("#9b744b", 0.75), 1.1, true)
+        draw_rect(Rect2(body_center + Vector2(-1.5, 0.0), Vector2(4.0, 4.0)), Color("#d5b16d"))
+        paint_oval(Rect2(body_center + Vector2(-13.0, -1.0), Vector2(6.0, 8.0)), Color("#76513a"))
+        draw_line(body_center + Vector2(-12.0, 1.0), body_center + Vector2(-10.0, 3.0), Color("#c08b58"), 1.2, true)
+
+    # Braço próximo, com cotovelo e mão arredondados.
+    var near_shoulder := body_center + Vector2(9.0, -16.0)
+    var near_elbow := body_center + Vector2(13.0 + gait * 2.3, 0.0)
+    var near_hand := body_center + Vector2(12.0 + gait * 3.6, 8.0)
+    _draw_player_limb(near_shoulder, near_elbow, near_hand, Color("#bf8966"), Color("#80563f"), Color("#e0ad88"), 7.0, 5.2)
+    draw_line(near_shoulder.lerp(near_elbow, 0.60), near_hand, Color("#e0ad88", 0.45), 1.1, true)
+
+    # Pescoço, orelhas e rosto modelados em volumes ovais suaves.
+    var head_center := body_center + Vector2(0.0, -26.5 + idle_breath * 0.22)
+    paint_oval(Rect2(head_center + Vector2(-4.5, 5.0), Vector2(9.0, 8.0)), Color("#80563f"))
+    paint_oval(Rect2(head_center + Vector2(-3.8, 3.7), Vector2(7.6, 7.0)), Color("#c08a65"))
+    draw_circle(head_center + Vector2(-7.2, 0.0), 3.0, Color("#a96f4b"))
+    draw_circle(head_center + Vector2(7.2, 0.0), 3.0, Color("#a96f4b"))
+    paint_oval(Rect2(head_center + Vector2(-8.2, -10.0), Vector2(16.4, 19.0)), Color("#a96f4b"))
+    paint_oval(Rect2(head_center + Vector2(-7.0, -9.0), Vector2(14.0, 16.5)), Color("#d5a17b"))
+    paint_oval(Rect2(head_center + Vector2(-5.0, -8.0), Vector2(5.0, 12.0)), Color("#e6b58f", 0.62))
+
+    # Cabelo em massas curvas em vez de recortes poligonais.
+    paint_oval(Rect2(head_center + Vector2(-9.2, -11.0), Vector2(18.4, 10.5)), Color("#403027"))
+    paint_oval(Rect2(head_center + Vector2(-7.8, -11.5), Vector2(8.0, 5.5)), Color("#654838"))
+    paint_oval(Rect2(head_center + Vector2(3.0, -9.0), Vector2(6.0, 8.0)), Color("#49372c"))
+    if is_back:
+        paint_oval(Rect2(head_center + Vector2(-8.5, -5.0), Vector2(17.0, 12.0)), Color("#49372c"))
+        draw_line(head_center + Vector2(-5.0, -8.0), head_center + Vector2(4.0, -9.0), Color("#896448", 0.72), 1.3, true)
     elif is_side:
-        # Perfil: um olho e nariz apontam para o lado escolhido.
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-8, -37), p + Vector2(-3, -42), p + Vector2(8, -39),
-            p + Vector2(10, -32), p + Vector2(4, -30), p + Vector2(-7, -31)
-        ]), Color("#49372c"))
-        draw_circle(p + Vector2(side_sign * 4.0, -29), 1.4, Color("#30251f"))
-        draw_circle(p + Vector2(side_sign * 9.0, -26), 1.5, Color("#d5a17b"))
+        draw_circle(head_center + Vector2(side_sign * 3.6, -0.2), 1.25, Color("#30251f"))
+        draw_circle(head_center + Vector2(side_sign * 8.0, 2.0), 1.1, Color("#d5a17b"))
     else:
-        # Frente: rosto legível quando olha para baixo ou nas diagonais frontais.
-        draw_colored_polygon(PackedVector2Array([
-            p + Vector2(-11, -31), p + Vector2(-7, -41), p + Vector2(4, -43),
-            p + Vector2(12, -35), p + Vector2(7, -33), p + Vector2(-3, -36)
-        ]), Color("#49372c"))
         if is_front:
-            draw_circle(p + Vector2(-3, -29), 1.3, Color("#30251f"))
-            draw_circle(p + Vector2(3, -29), 1.3, Color("#30251f"))
+            draw_circle(head_center + Vector2(-3.0, 1.0), 1.15, Color("#30251f"))
+            draw_circle(head_center + Vector2(3.0, 1.0), 1.15, Color("#30251f"))
         else:
-            draw_circle(p + Vector2(-3, -29), 1.1, Color("#30251f"))
+            draw_circle(head_center + Vector2(-2.5, 1.0), 1.0, Color("#30251f"))
 
+    # Reflexos discretos e animação de ferramenta preservada.
+    draw_line(head_center + Vector2(-5.5, -7.0), head_center + Vector2(-2.5, -8.0), Color("#e6bd98", 0.64), 1.1, true)
     if tool_swing_timer > 0.0:
         var swing_alpha: float = clampf(tool_swing_timer / 0.20, 0.0, 1.0)
         var swing_center: Vector2 = p + player_facing * 22.0 + Vector2(0.0, -10.0)
         var facing_angle: float = player_facing.angle()
         draw_arc(swing_center, 22.0, facing_angle - 0.72, facing_angle + 0.72, 20, Color(0.96, 0.86, 0.63, swing_alpha), 3.0, true)
+
+
+func _draw_player_limb(start: Vector2, joint: Vector2, finish: Vector2, base_color: Color, shadow_color: Color, highlight_color: Color, upper_width: float, lower_width: float) -> void:
+    draw_line(start, joint, shadow_color, upper_width + 2.0, true)
+    draw_line(joint, finish, shadow_color, lower_width + 2.0, true)
+    draw_line(start, joint, base_color, upper_width, true)
+    draw_line(joint, finish, base_color.darkened(0.04), lower_width, true)
+    draw_circle(start, upper_width * 0.5, base_color)
+    draw_circle(joint, lower_width * 0.58, base_color)
+    draw_circle(finish, lower_width * 0.48, base_color)
+    draw_line(start.lerp(joint, 0.18), start.lerp(joint, 0.70), highlight_color, 1.1, true)
+
+
+func _player_torso_shape(center: Vector2, scale_factor: float = 1.0) -> PackedVector2Array:
+    var points := PackedVector2Array()
+    var s := scale_factor
+    points.append_array(_bezier_curve_points(
+        center + Vector2(-6.0, -23.0) * s,
+        center + Vector2(-1.0, -26.0) * s,
+        center + Vector2(8.0, -25.0) * s,
+        center + Vector2(12.0, -17.0) * s
+    ))
+    points.append_array(_bezier_curve_points(
+        center + Vector2(12.0, -17.0) * s,
+        center + Vector2(15.0, -11.0) * s,
+        center + Vector2(13.0, -4.0) * s,
+        center + Vector2(10.0, 2.0) * s
+    ))
+    points.append_array(_bezier_curve_points(
+        center + Vector2(10.0, 2.0) * s,
+        center + Vector2(8.0, 8.0) * s,
+        center + Vector2(5.0, 11.0) * s,
+        center + Vector2(0.0, 12.0) * s
+    ))
+    points.append_array(_bezier_curve_points(
+        center + Vector2(0.0, 12.0) * s,
+        center + Vector2(-5.0, 12.0) * s,
+        center + Vector2(-9.0, 8.0) * s,
+        center + Vector2(-10.0, 2.0) * s
+    ))
+    points.append_array(_bezier_curve_points(
+        center + Vector2(-10.0, 2.0) * s,
+        center + Vector2(-14.0, -5.0) * s,
+        center + Vector2(-14.0, -12.0) * s,
+        center + Vector2(-11.0, -17.0) * s
+    ))
+    points.append_array(_bezier_curve_points(
+        center + Vector2(-11.0, -17.0) * s,
+        center + Vector2(-9.0, -22.0) * s,
+        center + Vector2(-3.0, -25.0) * s,
+        center + Vector2(-6.0, -23.0) * s
+    ))
+    return points
+
+
+func _bezier_curve_points(start: Vector2, control_a: Vector2, control_b: Vector2, finish: Vector2, segments: int = 6) -> PackedVector2Array:
+    var result := PackedVector2Array()
+    for index in range(segments + 1):
+        var t := float(index) / float(segments)
+        var inverse_t := 1.0 - t
+        var point := inverse_t * inverse_t * inverse_t * start
+        point += 3.0 * inverse_t * inverse_t * t * control_a
+        point += 3.0 * inverse_t * t * t * control_b
+        point += t * t * t * finish
+        result.append(point)
+    return result
 
 func _draw_touch_controls() -> void:
     # O joystick e os botoes vivem no CanvasLayer MobileControls, com multitoque e safe area.
