@@ -6,6 +6,7 @@ const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
 const FARMING_SCRIPT = preload("res://scripts/systems/farming_system.gd")
 const ANIMAL_SCRIPT = preload("res://scripts/systems/animal_system.gd")
 const BUILDING_SCRIPT = preload("res://scripts/systems/building_system.gd")
+const ADVENTURE_SCRIPT = preload("res://scripts/systems/adventure_system.gd")
 const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
 const ATLAS_CELL := 256.0
 
@@ -31,6 +32,8 @@ const ANIMAL_CENTER := Vector2(735.0, 315.0)
 const BUILD_CENTER := Vector2(735.0, 225.0)
 const ACTION_RADIUS := 38.0
 const INVENTORY_PANEL := Rect2(155.0, 55.0, 650.0, 430.0)
+const CRAFT_MENU_RECT := Rect2(310.0, 65.0, 340.0, 400.0)
+const CRAFT_MENU_RECIPES: Array[StringName] = [&"wooden_spear", &"campfire", &"copper_ingot", &"iron_ingot", &"silver_ingot", &"gold_ingot", &"copper_sword", &"iron_sword", &"gold_sword", &"pickaxe_copper", &"pickaxe_iron"]
 const INTERACTION_RANGE := 82.0
 
 var rng := RandomNumberGenerator.new()
@@ -56,6 +59,8 @@ var has_pickaxe := false
 var node_hits: Dictionary = {}
 var wood_drops: Array[Vector2] = []
 var stone_drops: Array[Vector2] = []
+var ore_drops: Array[Dictionary] = []
+var pickaxe_tier := 0
 var day_clock := 0.30
 var day_number := 1
 var hunger := 100.0
@@ -69,6 +74,8 @@ var farming_system: Variant
 var farm_inventory: Variant
 var animal_system: Variant
 var building_system: Variant
+var adventure_system: Variant
+var crafting_menu_open := false
 var construction_mode := false
 var selected_build_piece: StringName = &"foundation_stone"
 var selected_inventory_item: StringName = &""
@@ -98,6 +105,7 @@ func _ready() -> void:
     queue_redraw()
 
 func _process(delta: float) -> void:
+    var adventure_changed: bool = false
     var keyboard_vector := Input.get_vector("move_left", "move_right", "move_up", "move_down")
     var movement := joystick_vector
     if keyboard_vector.length() > 0.1:
@@ -137,6 +145,20 @@ func _process(delta: float) -> void:
         survival_tick = 0.0
         queue_redraw()
 
+    if adventure_system != null:
+        var current_biome: String = _current_biome_name()
+        var is_night: bool = day_clock < 0.20 or day_clock >= 0.80
+        var encounter: Dictionary = adventure_system.update(delta, player_position, is_night, current_biome)
+        adventure_changed = bool(encounter.get("changed", false))
+        if bool(encounter.get("spawned", false)):
+            _show_message("Uma criatura hostil apareceu! Prepare sua arma.")
+        var incoming_damage: int = int(encounter.get("player_damage", 0))
+        if incoming_damage > 0:
+            if adventure_system.player_health <= 0.0:
+                _handle_player_defeat()
+            else:
+                _show_message("Você foi atingido! -" + str(incoming_damage) + " de vida.")
+
     if message_time > 0.0:
         message_time -= delta
         if message_time <= 0.0:
@@ -149,7 +171,7 @@ func _process(delta: float) -> void:
         fauna_update_accumulator = 0.0
         fauna_moved = _update_animals(fauna_delta)
 
-    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved:
+    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved or adventure_changed:
         queue_redraw()
 
 
@@ -230,6 +252,10 @@ func _handle_action_touch(pos: Vector2) -> void:
         _handle_inventory_touch(pos)
         return
 
+    if crafting_menu_open:
+        _handle_crafting_menu_touch(pos)
+        return
+
     if construction_mode:
         if pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
             _construct_nearest_blueprint()
@@ -239,7 +265,7 @@ func _handle_action_touch(pos: Vector2) -> void:
             _show_message("Modo de construção encerrado.")
             queue_redraw()
             return
-        if Rect2(690.0, 92.0, 250.0, 300.0).has_point(pos):
+        if Rect2(690.0, 92.0, 250.0, 365.0).has_point(pos):
             _handle_build_menu_touch(pos)
             return
         if pos.x < 180.0 or pos.x > 690.0 or pos.y < 135.0 or pos.y > 465.0 or pos.distance_to(JOY_CENTER) <= 100.0:
@@ -310,6 +336,14 @@ func _collect_nearest() -> void:
             target_kind = "stone_drop"
             target_position = stone_drops[i]
             target_index = i
+    for i in range(ore_drops.size()):
+        var ore_drop_position: Vector2 = ore_drops[i].get("position", Vector2.ZERO)
+        var ore_drop_distance: float = player_position.distance_to(ore_drop_position)
+        if ore_drop_distance < nearest_distance:
+            nearest_distance = ore_drop_distance
+            target_kind = "ore_drop"
+            target_position = ore_drop_position
+            target_index = i
     for coord in loaded_chunks.keys():
         var pickup_chunk: Dictionary = loaded_chunks[coord]
         for i in range(pickup_chunk["loose_sticks"].size()):
@@ -359,6 +393,20 @@ func _collect_nearest() -> void:
             stone += 2
             farm_inventory.add(&"stone", 2)
             _show_message("Fragmentos coletados: +2 pedra")
+        "ore_drop":
+            var collected_ore: Dictionary = ore_drops[target_index]
+            var ore_item_id: StringName = StringName(str(collected_ore.get("item_id", "")))
+            var ore_amount: int = int(collected_ore.get("amount", 1))
+            var ore_accepted: int = farm_inventory.add(ore_item_id, ore_amount)
+            if ore_accepted >= ore_amount:
+                ore_drops.remove_at(target_index)
+                var ore_name: String = String(WFContentCatalog.items().get(ore_item_id, {}).get("name", ore_item_id))
+                _show_message(ore_name + " coletado: +" + str(ore_amount))
+            else:
+                if ore_accepted > 0:
+                    collected_ore["amount"] = ore_amount - ore_accepted
+                    ore_drops[target_index] = collected_ore
+                _show_message("Mochila cheia. Libere espaço para recolher o minério.")
         "loose_stick":
             var collected_stick_chunk: Dictionary = loaded_chunks[target_chunk]
             collected_stick_chunk["loose_sticks"].remove_at(target_index)
@@ -402,14 +450,26 @@ func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
             chunk["loose_sticks"].erase(p)
         if chunk["loose_stones"].has(p):
             chunk["loose_stones"].erase(p)
+    var remaining_ores: Array[Dictionary] = []
+    for ore_value in chunk.get("ores", []):
+        if not ore_value is Dictionary:
+            continue
+        var ore_data: Dictionary = ore_value
+        if not harvested_chunk_positions.has(ore_data.get("position", Vector2.ZERO)):
+            remaining_ores.append(ore_data)
+    chunk["ores"] = remaining_ores
     return chunk
 
 func _attack_nearest_target() -> void:
+    if _attack_nearest_hostile():
+        return
     var kind := ""
     var target := Vector2.ZERO
     var best := INF
     var target_index := -1
     var target_chunk := Vector2i.ZERO
+    var target_ore_id: StringName = &""
+    var target_ore_amount: int = 1
     for coord in loaded_chunks.keys():
         var chunk: Dictionary = loaded_chunks[coord]
         for i in range(chunk["trees"].size()):
@@ -430,6 +490,19 @@ func _attack_nearest_target() -> void:
                 target = p
                 target_index = i
                 target_chunk = coord
+        var ore_list: Array = chunk.get("ores", [])
+        for i in range(ore_list.size()):
+            var ore_data: Dictionary = ore_list[i]
+            var ore_position: Vector2 = ore_data.get("position", Vector2.ZERO)
+            var ore_distance: float = player_position.distance_to(ore_position)
+            if ore_distance < best:
+                best = ore_distance
+                kind = "ore"
+                target = ore_position
+                target_index = i
+                target_chunk = coord
+                target_ore_id = StringName(str(ore_data.get("ore", "copper_ore")))
+                target_ore_amount = int(ore_data.get("amount", 1))
     for i in range(harvest_trees.size()):
         var d := player_position.distance_to(harvest_trees[i])
         if d < best:
@@ -450,10 +523,21 @@ func _attack_nearest_target() -> void:
             _show_message("Fabrique um MACHADO para cortar árvores.")
             return
         if not is_tree and not has_pickaxe:
-            _show_message("Fabrique uma PICARETA para minerar rochas.")
+            _show_message("Fabrique uma PICARETA para minerar rochas e minérios.")
+            return
+        if kind == "ore" and not _can_mine_ore(target_ore_id):
+            _show_message("Este minério exige uma picareta de nível superior.")
             return
         var hits := int(node_hits.get(target, 0)) + 1
         var required := 3 if is_tree else 4
+        if kind == "ore":
+            match target_ore_id:
+                &"copper_ore":
+                    required = 3
+                &"iron_ore", &"silver_ore":
+                    required = 5
+                _:
+                    required = 7
         if hits < required:
             node_hits[target] = hits
             _show_message(("Machadada " if is_tree else "Picaretada ") + str(hits) + "/" + str(required))
@@ -470,12 +554,24 @@ func _attack_nearest_target() -> void:
                 loaded_chunks[target_chunk] = broken_rock_chunk
             elif kind == "legacy_tree":
                 harvest_trees.remove_at(target_index)
+            elif kind == "ore":
+                var mined_ore_chunk: Dictionary = loaded_chunks[target_chunk]
+                mined_ore_chunk["ores"].remove_at(target_index)
+                loaded_chunks[target_chunk] = mined_ore_chunk
+                ore_drops.append({
+                    "position": target + Vector2(-8.0, 7.0),
+                    "item_id": target_ore_id,
+                    "amount": target_ore_amount
+                })
             else:
                 harvest_rocks.remove_at(target_index)
             if is_tree:
                 wood_drops.append(target + Vector2(-12, 8))
                 wood_drops.append(target + Vector2(12, 10))
                 _show_message("Árvore derrubada! Recolha os troncos com PEGAR.")
+            elif kind == "ore":
+                var ore_display_name: String = String(WFContentCatalog.items().get(target_ore_id, {}).get("name", target_ore_id))
+                _show_message("Veio de " + ore_display_name.to_lower() + " minerado! Recolha com PEGAR.")
             else:
                 stone_drops.append(target + Vector2(-9, 6))
                 stone_drops.append(target + Vector2(10, 8))
@@ -484,6 +580,36 @@ func _attack_nearest_target() -> void:
         queue_redraw()
         return
     _attack_nearest_animal()
+
+
+func _attack_nearest_hostile() -> bool:
+    if adventure_system == null or farm_inventory == null:
+        return false
+    var damage: int = 6
+    if farm_inventory.count(&"gold_sword") > 0:
+        damage = 40
+    elif farm_inventory.count(&"iron_sword") > 0:
+        damage = 30
+    elif farm_inventory.count(&"copper_sword") > 0:
+        damage = 20
+    elif farm_inventory.count(&"wooden_spear") > 0:
+        damage = 13
+    var result: Dictionary = adventure_system.attack_nearest(player_position, INTERACTION_RANGE + 22.0, damage)
+    if result.is_empty():
+        return false
+    if bool(result.get("defeated", false)):
+        var drop_id: StringName = StringName(str(result.get("drop_id", "")))
+        var drop_amount: int = int(result.get("drop_amount", 0))
+        if drop_id != &"" and drop_amount > 0:
+            var accepted: int = farm_inventory.add(drop_id, drop_amount)
+            _show_message(String(result.get("enemy_name", "Criatura")) + " derrotada! +" + str(accepted) + " " + String(drop_id) + ".")
+        else:
+            _show_message(String(result.get("enemy_name", "Criatura")) + " derrotada!")
+    else:
+        _show_message("Acertou a criatura! Vida restante: " + str(int(result.get("health", 0))))
+    _save_game(false)
+    queue_redraw()
+    return true
 
 
 func _attack_nearest_animal() -> void:
@@ -536,16 +662,95 @@ func _craft_campfire() -> void:
         sticks -= 2
         loose_stones -= 3
         has_pickaxe = true
-        _show_message("Picareta fabricada! Agora quebre rochas.")
-    elif has_axe and has_pickaxe and wood >= 5 and stone >= 3:
-        wood -= 5
-        stone -= 3
-        campfires.append(player_position + Vector2(0, 18))
-        _show_message("Fogueira construída!")
+        pickaxe_tier = 0
+        _show_message("Picareta simples fabricada! Agora procure cobre.")
+    elif has_axe and has_pickaxe:
+        crafting_menu_open = true
+        _show_message("Oficina aberta. Construa uma bancada e uma fornalha para avançar.")
     else:
         _show_message("Machado: 3 gravetos + 2 pedrinhas. Picareta: 2 gravetos + 3 pedrinhas.")
     _save_game(false)
     queue_redraw()
+
+
+func _handle_crafting_menu_touch(pos: Vector2) -> void:
+    if Rect2(575.0, 74.0, 66.0, 28.0).has_point(pos) or pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
+        crafting_menu_open = false
+        queue_redraw()
+        return
+    if not CRAFT_MENU_RECT.has_point(pos):
+        return
+    var recipe_index: int = floori((pos.y - 113.0) / 31.0)
+    if recipe_index >= 0 and recipe_index < CRAFT_MENU_RECIPES.size():
+        _craft_selected_recipe(CRAFT_MENU_RECIPES[recipe_index])
+    queue_redraw()
+
+
+func _craft_selected_recipe(recipe_id: StringName) -> void:
+    if farm_inventory == null:
+        return
+    var recipes: Dictionary = WFContentCatalog.crafting_recipes()
+    if not recipes.has(recipe_id):
+        _show_message("Receita indisponível.")
+        return
+    var recipe: Dictionary = recipes[recipe_id]
+    var station_id: StringName = StringName(str(recipe.get("station", "hand")))
+    if station_id != &"hand" and not _has_crafting_station(station_id):
+        var station_name: String = String(WFContentCatalog.items().get(station_id, {}).get("name", station_id))
+        _show_message("Aproxime-se de uma " + station_name.to_lower() + " para fabricar.")
+        return
+    var ingredients: Dictionary = recipe.get("ingredients", {})
+    if not farm_inventory.has_all(ingredients):
+        _show_message("Materiais insuficientes para essa receita.")
+        return
+    var amount: int = int(recipe.get("amount", 1))
+    if recipe_id != &"campfire" and not _inventory_can_fit(recipe_id, amount):
+        _show_message("Mochila cheia. Libere espaço antes de fabricar.")
+        return
+    if not farm_inventory.remove_all(ingredients):
+        _show_message("Não foi possível consumir os materiais.")
+        return
+    if recipe_id == &"campfire":
+        campfires.append(player_position + Vector2(0.0, 18.0))
+        _show_message("Fogueira construída!")
+    else:
+        farm_inventory.add(recipe_id, amount)
+        if recipe_id == &"pickaxe_copper":
+            pickaxe_tier = maxi(pickaxe_tier, 1)
+            has_pickaxe = true
+        elif recipe_id == &"pickaxe_iron":
+            pickaxe_tier = maxi(pickaxe_tier, 2)
+            has_pickaxe = true
+        var output_name: String = String(WFContentCatalog.items().get(recipe_id, {}).get("name", recipe_id))
+        _show_message(output_name + " fabricado!")
+    wood = farm_inventory.count(&"wood")
+    stone = farm_inventory.count(&"stone")
+    _save_game(false)
+    queue_redraw()
+
+
+func _has_crafting_station(station_id: StringName) -> bool:
+    if station_id == &"hand":
+        return true
+    if building_system == null:
+        return false
+    for tile in building_system.placed_blocks:
+        if StringName(str(building_system.placed_blocks[tile])) != station_id:
+            continue
+        var station_position: Vector2 = Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+        if station_position.distance_to(player_position) <= INTERACTION_RANGE + 60.0:
+            return true
+    return false
+
+
+func _inventory_can_fit(item_id: StringName, amount: int) -> bool:
+    if farm_inventory == null:
+        return false
+    var current: int = farm_inventory.count(item_id)
+    var stack_size: int = int(farm_inventory.stack_size)
+    var free_slots: int = int(farm_inventory.slots) - int(farm_inventory.used_slots())
+    var available_room: int = (stack_size - current % stack_size) % stack_size + maxi(0, free_slots) * stack_size
+    return available_room >= amount
 
 
 func _save_game(show_feedback: bool = true) -> void:
@@ -564,6 +769,9 @@ func _save_game(show_feedback: bool = true) -> void:
         "has_pickaxe": has_pickaxe,
         "wood_drops": _vectors_to_data(wood_drops),
         "stone_drops": _vectors_to_data(stone_drops),
+        "ore_drops": _ore_drops_to_data(),
+        "pickaxe_tier": pickaxe_tier,
+        "adventure": adventure_system.to_save() if adventure_system != null else {},
         "player_x": player_position.x,
         "player_y": player_position.y,
         "hunger": hunger,
@@ -620,6 +828,10 @@ func _load_game() -> void:
         has_pickaxe = bool(parsed.get("has_pickaxe", false))
         wood_drops = _data_to_vectors(parsed.get("wood_drops", []), wood_drops)
         stone_drops = _data_to_vectors(parsed.get("stone_drops", []), stone_drops)
+        ore_drops = _load_ore_drops(parsed.get("ore_drops", []))
+        pickaxe_tier = clampi(int(parsed.get("pickaxe_tier", 0)), 0, 2)
+        if adventure_system != null and parsed.get("adventure", {}) is Dictionary:
+            adventure_system.load_save(parsed.get("adventure", {}))
         player_position = Vector2(float(parsed.get("player_x", 480.0)), float(parsed.get("player_y", 255.0)))
         hunger = clampf(float(parsed.get("hunger", 100.0)), 0.0, 100.0)
         thirst = clampf(float(parsed.get("thirst", 100.0)), 0.0, 100.0)
@@ -659,12 +871,14 @@ func _setup_farming() -> void:
     farm_inventory.add(&"corn", 8)
     animal_system = ANIMAL_SCRIPT.new()
     building_system = BUILDING_SCRIPT.new()
+    adventure_system = ADVENTURE_SCRIPT.new(WORLD_SEED)
     animal_system.add_animal(&"chicken", Vector2(535.0, 275.0))
     animal_system.add_animal(&"cow", Vector2(395.0, 285.0))
     animal_system.add_animal(&"pig", Vector2(480.0, 350.0))
 
 
 func _build_shelter() -> void:
+    crafting_menu_open = false
     construction_mode = true
     _show_message("Escolha uma peça no menu e toque no terreno para desenhar o projeto.")
     queue_redraw()
@@ -703,8 +917,8 @@ func _place_blueprint_at(world_position: Vector2) -> void:
     queue_redraw()
 
 func _handle_build_menu_touch(pos: Vector2) -> void:
-    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence"]
-    var index := clampi(floori((pos.y - 126.0) / 43.0), 0, options.size() - 1)
+    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence", &"workbench", &"furnace"]
+    var index := clampi(floori((pos.y - 126.0) / 38.0), 0, options.size() - 1)
     selected_build_piece = options[index]
     var data := WFContentCatalog.block(selected_build_piece)
     _show_message("Selecionado: " + String(data.get("name", selected_build_piece)))
@@ -1102,6 +1316,11 @@ func _draw_sorted_world_objects() -> void:
             objects.append({"kind": "tree", "position": p})
         for p in chunk["rocks"]:
             objects.append({"kind": "rock", "position": p})
+        for ore_value in chunk.get("ores", []):
+            if ore_value is Dictionary:
+                var ore_data: Dictionary = ore_value
+                var ore_position: Vector2 = ore_data.get("position", Vector2.ZERO)
+                objects.append({"kind": "ore", "position": ore_position, "ore_id": StringName(str(ore_data.get("ore", "copper_ore")))})
     if animal_system != null:
         for animal in animal_system.animals:
             var animal_position: Vector2 = animal.get("position", Vector2.ZERO)
@@ -1124,6 +1343,10 @@ func _draw_sorted_world_objects() -> void:
         if _position_is_visible(p): objects.append({"kind": "wood_drop", "position": p})
     for p in stone_drops:
         if _position_is_visible(p): objects.append({"kind": "stone_drop", "position": p})
+    for ore_drop in ore_drops:
+        var ore_drop_position: Vector2 = ore_drop.get("position", Vector2.ZERO)
+        if _position_is_visible(ore_drop_position):
+            objects.append({"kind": "ore_drop", "position": ore_drop_position, "ore_id": StringName(str(ore_drop.get("item_id", "copper_ore")))})
     if building_system != null:
         for tile in building_system.placed_blocks:
             var building_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
@@ -1139,6 +1362,11 @@ func _draw_sorted_world_objects() -> void:
     for animal in animals:
         if _position_is_visible(animal["position"]):
             objects.append({"kind": "animal", "position": animal["position"], "animal": animal})
+    if adventure_system != null:
+        for hostile in adventure_system.hostiles:
+            var hostile_position: Vector2 = hostile.get("position", Vector2.ZERO)
+            if _position_is_visible(hostile_position):
+                objects.append({"kind": "hostile", "position": hostile_position, "enemy": hostile})
     objects.append({"kind": "player", "position": player_position})
     objects.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
         return float(a["position"].y) < float(b["position"].y)
@@ -1158,6 +1386,12 @@ func _draw_sorted_world_objects() -> void:
                 _draw_tree(p)
             "rock":
                 _draw_rock(p)
+            "ore":
+                _draw_ore_vein(p, StringName(str(item.get("ore_id", "copper_ore"))))
+            "ore_drop":
+                _draw_ore_drop(p, StringName(str(item.get("ore_id", "copper_ore"))))
+            "hostile":
+                _draw_hostile(p, item.get("enemy", {}))
             "fire":
                 _draw_campfire(p)
             "shelter":
@@ -1236,6 +1470,15 @@ func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool) -> void
             draw_line(p + Vector2(-21, 8), p + Vector2(21, 8), Color(0.68, 0.46, 0.26, alpha), 4.0)
             for x in [-17.0, 0.0, 17.0]:
                 draw_rect(Rect2(p + Vector2(x - 3, -19), Vector2(6, 35)), Color(0.56, 0.37, 0.22, alpha))
+        &"workbench":
+            draw_rect(Rect2(p + Vector2(-22, -17), Vector2(44, 10)), Color(0.43, 0.27, 0.15, alpha))
+            draw_rect(Rect2(p + Vector2(-24, -22), Vector2(48, 7)), Color(0.68, 0.45, 0.25, alpha))
+            draw_line(p + Vector2(-16, -7), p + Vector2(-16, 16), Color(0.34, 0.22, 0.14, alpha), 5.0)
+            draw_line(p + Vector2(16, -7), p + Vector2(16, 16), Color(0.34, 0.22, 0.14, alpha), 5.0)
+        &"furnace":
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-23, 16), p + Vector2(-20, -17), p + Vector2(-12, -25), p + Vector2(15, -25), p + Vector2(23, -16), p + Vector2(23, 16)]), Color(0.38, 0.39, 0.36, alpha))
+            draw_rect(Rect2(p + Vector2(-11, -5), Vector2(22, 19)), Color(0.16, 0.17, 0.16, alpha))
+            draw_colored_polygon(PackedVector2Array([p + Vector2(-7, 12), p + Vector2(-4, 2), p + Vector2(0, 7), p + Vector2(4, -1), p + Vector2(8, 12)]), Color(1.0, 0.48, 0.12, alpha))
         _:
             _draw_basic_shelter(p)
     if ghost:
@@ -1283,21 +1526,47 @@ func _draw_inventory_panel() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(730, 95), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#fff4d7"))
 
 func _draw_build_menu() -> void:
-    draw_rect(Rect2(690, 92, 250, 300), Color(0.035, 0.055, 0.035, 0.94))
-    draw_rect(Rect2(690, 92, 250, 300), Color("#d8c69b"), false, 2.0)
-    draw_string(ThemeDB.fallback_font, Vector2(706, 116), "PROJETO DA CASA", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
+    draw_rect(Rect2(690, 92, 250, 365), Color(0.035, 0.055, 0.035, 0.94))
+    draw_rect(Rect2(690, 92, 250, 365), Color("#d8c69b"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(706, 116), "CONSTRUÇÃO", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
     draw_string(ThemeDB.fallback_font, Vector2(850, 114), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#f2d39b"))
-    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence"]
+    var options: Array[StringName] = [&"foundation_stone", &"wall_wood", &"door_wood", &"window_wood", &"roof_wood", &"fence", &"workbench", &"furnace"]
     for i in range(options.size()):
-        var id := options[i]
-        var data := WFContentCatalog.block(id)
-        var y := 126.0 + float(i) * 43.0
-        var selected := selected_build_piece == id
-        draw_rect(Rect2(702, y, 226, 38), Color("#536c4d") if selected else Color("#303f32"))
-        draw_rect(Rect2(702, y, 226, 38), Color("#e8d7ad") if selected else Color("#71836a"), false, 1.5)
-        draw_string(ThemeDB.fallback_font, Vector2(712, y + 16), String(data.get("name", id)), HORIZONTAL_ALIGNMENT_LEFT, 205, 12, Color("#fff4d7"))
-        draw_string(ThemeDB.fallback_font, Vector2(712, y + 32), "Custo: " + str(data.get("cost", {})), HORIZONTAL_ALIGNMENT_LEFT, 205, 10, Color("#d8d0b5"))
-    draw_string(ThemeDB.fallback_font, Vector2(702, 382), "PEGAR: entregar materiais", HORIZONTAL_ALIGNMENT_LEFT, 230, 11, Color("#f2d39b"))
+        var id: StringName = options[i]
+        var data: Dictionary = WFContentCatalog.block(id)
+        var y: float = 126.0 + float(i) * 38.0
+        var selected: bool = selected_build_piece == id
+        draw_rect(Rect2(702, y, 226, 34), Color("#536c4d") if selected else Color("#303f32"))
+        draw_rect(Rect2(702, y, 226, 34), Color("#e8d7ad") if selected else Color("#71836a"), false, 1.5)
+        draw_string(ThemeDB.fallback_font, Vector2(712, y + 15), String(data.get("name", id)), HORIZONTAL_ALIGNMENT_LEFT, 205, 12, Color("#fff4d7"))
+        draw_string(ThemeDB.fallback_font, Vector2(712, y + 29), "Custo: " + str(data.get("cost", {})), HORIZONTAL_ALIGNMENT_LEFT, 205, 9, Color("#d8d0b5"))
+    draw_string(ThemeDB.fallback_font, Vector2(702, 444), "PEGAR: entregar materiais", HORIZONTAL_ALIGNMENT_LEFT, 230, 11, Color("#f2d39b"))
+
+func _draw_crafting_menu() -> void:
+    draw_rect(CRAFT_MENU_RECT, Color(0.035, 0.055, 0.035, 0.96))
+    draw_rect(CRAFT_MENU_RECT, Color("#d8c69b"), false, 2.0)
+    draw_string(ThemeDB.fallback_font, Vector2(326, 94), "OFICINA E PROGRESSÃO", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(580, 94), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 10, Color("#f2d39b"))
+    var recipes: Dictionary = WFContentCatalog.crafting_recipes()
+    for i in range(CRAFT_MENU_RECIPES.size()):
+        var recipe_id: StringName = CRAFT_MENU_RECIPES[i]
+        var recipe: Dictionary = recipes.get(recipe_id, {})
+        var item_name: String = String(WFContentCatalog.items().get(recipe_id, {}).get("name", recipe_id))
+        var ingredients: Dictionary = recipe.get("ingredients", {})
+        var cost_text: String = ""
+        for ingredient_id in ingredients:
+            if not cost_text.is_empty():
+                cost_text += "  "
+            var ingredient_name: String = String(WFContentCatalog.items().get(StringName(str(ingredient_id)), {}).get("name", ingredient_id))
+            cost_text += str(ingredients[ingredient_id]) + "x " + ingredient_name
+        var station_name: String = String(recipe.get("station", "hand"))
+        var row_y: float = 113.0 + float(i) * 31.0
+        draw_rect(Rect2(320, row_y, 320, 28), Color("#465a43"))
+        draw_rect(Rect2(320, row_y, 320, 28), Color("#8b9c76"), false, 1.0)
+        draw_string(ThemeDB.fallback_font, Vector2(328, row_y + 12), item_name, HORIZONTAL_ALIGNMENT_LEFT, 132, 11, Color("#fff4d7"))
+        draw_string(ThemeDB.fallback_font, Vector2(462, row_y + 12), cost_text, HORIZONTAL_ALIGNMENT_LEFT, 170, 9, Color("#d8d0b5"))
+        draw_string(ThemeDB.fallback_font, Vector2(462, row_y + 25), "Estação: " + station_name, HORIZONTAL_ALIGNMENT_LEFT, 170, 8, Color("#c9dcae"))
+
 
 func _draw_hotbar() -> void:
     var ids: Array = farm_inventory.to_dict().keys() if farm_inventory != null else []
@@ -1545,10 +1814,126 @@ func _draw_bush(p: Vector2) -> void:
 func _draw_rock(p: Vector2) -> void:
     _draw_atlas_sprite(p, Vector2(0, 256), Vector2(68, 56), Vector2(0, -3))
 
+
+func _ore_tint(ore_id: StringName) -> Color:
+    match ore_id:
+        &"copper_ore":
+            return Color("#c77b50")
+        &"iron_ore":
+            return Color("#a8b3b4")
+        &"silver_ore":
+            return Color("#d9e1e3")
+        &"gold_ore":
+            return Color("#e5bc54")
+        _:
+            return Color("#c77b50")
+
+
+func _draw_ore_vein(center: Vector2, ore_id: StringName) -> void:
+    var mineral_color: Color = _ore_tint(ore_id)
+    paint_oval(Rect2(center + Vector2(-20, 8), Vector2(40, 12)), Color(0.02, 0.04, 0.03, 0.28))
+    draw_colored_polygon(PackedVector2Array([
+        center + Vector2(-20, 7), center + Vector2(-16, -8), center + Vector2(-4, -17),
+        center + Vector2(11, -15), center + Vector2(21, -3), center + Vector2(18, 9),
+        center + Vector2(-4, 14)
+    ]), Color("#6e7770"))
+    draw_colored_polygon(PackedVector2Array([
+        center + Vector2(-14, 4), center + Vector2(-10, -6), center + Vector2(-1, -12),
+        center + Vector2(9, -9), center + Vector2(15, 0), center + Vector2(9, 8),
+        center + Vector2(-6, 10)
+    ]), Color("#8b968c"))
+    draw_circle(center + Vector2(-6, -5), 4.0, mineral_color)
+    draw_circle(center + Vector2(7, -4), 3.5, mineral_color.lightened(0.16))
+    draw_circle(center + Vector2(2, 5), 2.8, mineral_color.darkened(0.12))
+
+
+func _draw_ore_drop(center: Vector2, ore_id: StringName) -> void:
+    var mineral_color: Color = _ore_tint(ore_id)
+    draw_colored_polygon(PackedVector2Array([
+        center + Vector2(-7, 1), center + Vector2(-3, -6), center + Vector2(3, -8),
+        center + Vector2(8, -1), center + Vector2(4, 7), center + Vector2(-4, 6)
+    ]), mineral_color)
+    draw_line(center + Vector2(-2, -4), center + Vector2(2, -5), Color("#f4e8c9"), 1.2, true)
+
+
+func _draw_hostile(center: Vector2, enemy: Dictionary) -> void:
+    var species: StringName = StringName(str(enemy.get("species", "forest_slime")))
+    var body_color: Color = Color("#79b85e")
+    if species == &"sand_slime":
+        body_color = Color("#d7b15d")
+    elif species == &"frost_slime":
+        body_color = Color("#80c5d5")
+    paint_oval(Rect2(center + Vector2(-19, 9), Vector2(38, 11)), Color(0.02, 0.035, 0.02, 0.32))
+    draw_colored_polygon(PackedVector2Array([
+        center + Vector2(-17, 7), center + Vector2(-15, -2), center + Vector2(-9, -13),
+        center + Vector2(0, -17), center + Vector2(10, -12), center + Vector2(16, 0),
+        center + Vector2(17, 7)
+    ]), body_color)
+    draw_circle(center + Vector2(-5, -2), 2.0, Color("#263126"))
+    draw_circle(center + Vector2(6, -2), 2.0, Color("#263126"))
+    draw_arc(center + Vector2(0, 3), 4.0, 0.15, 2.95, 12, Color("#36513a"), 1.4)
+
+
 func _draw_atlas_sprite(center: Vector2, source: Vector2, size: Vector2, offset: Vector2 = Vector2.ZERO) -> void:
     var destination := Rect2(center + offset - size * 0.5, size)
     var source_rect := Rect2(source, Vector2(ATLAS_CELL, ATLAS_CELL))
     draw_texture_rect_region(HD_ATLAS, destination, source_rect)
+
+func _current_biome_name() -> String:
+    var center_chunk: Vector2i = Vector2i(
+        floori(player_position.x / WorldChunkGenerator.CHUNK_SIZE),
+        floori(player_position.y / WorldChunkGenerator.CHUNK_SIZE)
+    )
+    var current_chunk: Dictionary = loaded_chunks.get(center_chunk, {})
+    return String(current_chunk.get("biome", "forest"))
+
+
+func _can_mine_ore(ore_id: StringName) -> bool:
+    if not has_pickaxe:
+        return false
+    if ore_id == &"gold_ore":
+        return pickaxe_tier >= 2
+    if ore_id == &"iron_ore" or ore_id == &"silver_ore":
+        return pickaxe_tier >= 1
+    return ore_id == &"copper_ore"
+
+
+func _handle_player_defeat() -> void:
+    if adventure_system != null:
+        adventure_system.respawn()
+    player_position = Vector2(480.0, 255.0)
+    player_velocity = Vector2.ZERO
+    hunger = maxf(0.0, hunger - 15.0)
+    thirst = maxf(0.0, thirst - 15.0)
+    _show_message("Você foi derrotado e voltou ao ponto inicial. Reagrupe-se!")
+    _save_game(false)
+
+
+func _ore_drops_to_data() -> Array[Dictionary]:
+    var saved_drops: Array[Dictionary] = []
+    for drop in ore_drops:
+        var drop_position: Vector2 = drop.get("position", Vector2.ZERO)
+        saved_drops.append({"position": [drop_position.x, drop_position.y], "item_id": String(drop.get("item_id", "")), "amount": int(drop.get("amount", 1))})
+    return saved_drops
+
+
+func _load_ore_drops(value: Variant) -> Array[Dictionary]:
+    var loaded_drops: Array[Dictionary] = []
+    if not value is Array:
+        return loaded_drops
+    for entry in value:
+        if not entry is Dictionary:
+            continue
+        var coordinates: Array = entry.get("position", [])
+        if coordinates.size() < 2:
+            continue
+        var item_id: StringName = StringName(str(entry.get("item_id", "")))
+        var amount: int = int(entry.get("amount", 1))
+        if item_id == &"" or amount <= 0:
+            continue
+        loaded_drops.append({"position": Vector2(float(coordinates[0]), float(coordinates[1])), "item_id": item_id, "amount": amount})
+    return loaded_drops
+
 
 func _day_phase_name() -> String:
     if day_clock < 0.20 or day_clock >= 0.80:
@@ -1570,17 +1955,23 @@ func paint_oval(rect: Rect2, color: Color) -> void:
 
 func _draw_hud() -> void:
     # Painel superior de sobrevivencia: compacto para telas de celular.
-    draw_rect(Rect2(20, 18, 300, 112), Color(0.035, 0.065, 0.045, 0.82))
-    draw_rect(Rect2(20, 18, 300, 112), Color("#c8b98f"), false, 2.0)
+    draw_rect(Rect2(20, 18, 300, 145), Color(0.035, 0.065, 0.045, 0.82))
+    draw_rect(Rect2(20, 18, 300, 145), Color("#c8b98f"), false, 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(36, 44), "WILD FRONTIER", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color("#f4e8c9"))
     draw_string(ThemeDB.fallback_font, Vector2(36, 67), "DIA " + str(day_number) + "  •  " + _day_phase_name(), HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#d8d0b5"))
 
-    draw_string(ThemeDB.fallback_font, Vector2(36, 91), "FOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
+    var health_ratio: float = 1.0
+    if adventure_system != null:
+        health_ratio = clampf(adventure_system.player_health / adventure_system.max_health, 0.0, 1.0)
+    draw_string(ThemeDB.fallback_font, Vector2(36, 91), "VIDA", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
     draw_rect(Rect2(92, 80, 205, 12), Color("#252d25"))
-    draw_rect(Rect2(92, 80, 205 * hunger / 100.0, 12), Color("#d69b4c"))
-    draw_string(ThemeDB.fallback_font, Vector2(36, 117), "SEDE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
-    draw_rect(Rect2(92, 106, 205, 12), Color("#252d25"))
-    draw_rect(Rect2(92, 106, 205 * thirst / 100.0, 12), Color("#62a9c5"))
+    draw_rect(Rect2(92, 80, 205 * health_ratio, 12), Color("#bd5148"))
+    draw_string(ThemeDB.fallback_font, Vector2(36, 114), "FOME", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
+    draw_rect(Rect2(92, 103, 205, 12), Color("#252d25"))
+    draw_rect(Rect2(92, 103, 205 * hunger / 100.0, 12), Color("#d69b4c"))
+    draw_string(ThemeDB.fallback_font, Vector2(36, 137), "SEDE", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#f0dfbd"))
+    draw_rect(Rect2(92, 126, 205, 12), Color("#252d25"))
+    draw_rect(Rect2(92, 126, 205 * thirst / 100.0, 12), Color("#62a9c5"))
 
     # Recursos ficam no canto superior direito, sem cobrir os controles touch.
     draw_rect(Rect2(735, 18, 205, 66), Color(0.035, 0.065, 0.045, 0.82))
@@ -1592,6 +1983,8 @@ func _draw_hud() -> void:
         _draw_inventory_panel()
     if construction_mode:
         _draw_build_menu()
+    if crafting_menu_open:
+        _draw_crafting_menu()
 
     if message_time > 0.0 and message != "":
         var message_width := minf(620.0, maxf(260.0, float(message.length()) * 9.0 + 36.0))
