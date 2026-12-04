@@ -76,3 +76,8 @@ A criação de animais também tem sua primeira ligação com o mundo: galinha, 
 ## Validação
 
 O workflow Godot importa o projeto, inicia a cena principal em modo headless e executa `tests/survival_system_smoke_test.gd` para validar catálogo, agricultura, animais, construção, cozinha, biomas e dados de água.
+
+
+## Inventário em grade e construção modular
+
+O inventário passou a usar uma grade visual de 24 espaços com pilhas, seleção de item e barra rápida de nove espaços, com interface adaptada ao toque. O modo CONSTRUIR abre um catálogo de peças. O jogador marca no terreno os projetos de fundação de pedra, parede de madeira, porta, janela, telhado e cerca. Cada marcação permanece como planta translúcida e é salva; a peça só passa a existir quando o jogador chega perto e usa PEGAR para entregar os materiais exigidos. As peças concluídas são desenhadas no mundo e participam da colisão e da ordenação por profundidade. A primeira versão oferece seleção por toque; movimentação livre de pilhas, divisão de stacks, rotação de peças e construção em arrastar ficam para refinamentos posteriores.
