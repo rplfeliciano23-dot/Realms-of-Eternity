@@ -50,11 +50,12 @@ func advance_day() -> Dictionary:
     day += 1
     var previous_season := season()
     season_index = int(floor(float(day - 1) / float(maxi(1, days_per_season)))) % SEASONS.size()
+    var previous_weather := weather
     var next_weather := _roll_weather()
     if season() != previous_season:
         season_changed.emit(season())
-    if next_weather != weather:
-        weather_changed.emit(weather)
+    if next_weather != previous_weather:
+        weather_changed.emit(next_weather)
     day_advanced.emit(day, season(), weather)
     return {"day": day, "season": season(), "weather": weather, "rained": is_raining()}
 func _roll_weather() -> StringName:
