@@ -275,8 +275,8 @@ func _move_player_with_collisions(delta: float) -> void:
         player_velocity.y = 0.0
 
 
-func _is_player_in_water(position: Vector2) -> bool:
-    var chunk_coord := Vector2i(floori(position.x / WorldChunkGenerator.CHUNK_SIZE), floori(position.y / WorldChunkGenerator.CHUNK_SIZE))
+func _is_player_in_water(water_check_position: Vector2) -> bool:
+    var chunk_coord := Vector2i(floori(water_check_position.x / WorldChunkGenerator.CHUNK_SIZE), floori(water_check_position.y / WorldChunkGenerator.CHUNK_SIZE))
     for coord in loaded_chunks.keys():
         if absi(coord.x - chunk_coord.x) > 1 or absi(coord.y - chunk_coord.y) > 1:
             continue
@@ -284,10 +284,10 @@ func _is_player_in_water(position: Vector2) -> bool:
         for feature in chunk.get("waterways", []):
             var points: Array = feature.get("points", [])
             var half_width: float = float(feature.get("width", 18.0)) * 0.5
-            if _distance_to_polyline(position, points) <= half_width + 5.0:
+            if _distance_to_polyline(water_check_position, points) <= half_width + 5.0:
                 return true
         for pond in chunk.get("ponds", []):
-            if position.distance_to(pond) <= 48.0:
+            if water_check_position.distance_to(pond) <= 48.0:
                 return true
     return false
 
@@ -1261,7 +1261,7 @@ func _collect_nearest_animal_product() -> bool:
     return true
 
 
-func _draw_farm_animal(position: Vector2, animal: Dictionary) -> void:
+func _draw_farm_animal(animal_draw_position: Vector2, animal: Dictionary) -> void:
     var species := StringName(str(animal.get("species", "")))
     var body_color := Color("#f0ead8")
     var spot_color := Color("#4a4037")
@@ -1282,40 +1282,40 @@ func _draw_farm_animal(position: Vector2, animal: Dictionary) -> void:
         &"goat":
             body_color = Color("#c7b49a")
             body_size = Vector2(29, 19)
-    paint_oval(Rect2(position + Vector2(-body_size.x * 0.5, 5), Vector2(body_size.x, 8)), Color(0.02, 0.04, 0.02, 0.25))
-    paint_oval(Rect2(position - body_size * 0.5, body_size), body_color)
+    paint_oval(Rect2(animal_draw_position + Vector2(-body_size.x * 0.5, 5), Vector2(body_size.x, 8)), Color(0.02, 0.04, 0.02, 0.25))
+    paint_oval(Rect2(animal_draw_position - body_size * 0.5, body_size), body_color)
     if species == &"cow":
-        draw_circle(position + Vector2(-8, -3), 5, spot_color)
-        draw_circle(position + Vector2(8, 4), 4, spot_color)
-        draw_circle(position + Vector2(15, -9), 7, body_color)
-        draw_circle(position + Vector2(17, -10), 1.4, Color("#30251f"))
-        draw_line(position + Vector2(11, -14), position + Vector2(7, -19), Color("#e3d7b9"), 3.0, true)
-        draw_line(position + Vector2(20, -14), position + Vector2(24, -19), Color("#e3d7b9"), 3.0, true)
+        draw_circle(animal_draw_position + Vector2(-8, -3), 5, spot_color)
+        draw_circle(animal_draw_position + Vector2(8, 4), 4, spot_color)
+        draw_circle(animal_draw_position + Vector2(15, -9), 7, body_color)
+        draw_circle(animal_draw_position + Vector2(17, -10), 1.4, Color("#30251f"))
+        draw_line(animal_draw_position + Vector2(11, -14), animal_draw_position + Vector2(7, -19), Color("#e3d7b9"), 3.0, true)
+        draw_line(animal_draw_position + Vector2(20, -14), animal_draw_position + Vector2(24, -19), Color("#e3d7b9"), 3.0, true)
     elif species == &"pig":
-        draw_circle(position + Vector2(14, -4), 7, body_color)
-        paint_oval(Rect2(position + Vector2(15, -5), Vector2(8, 6)), spot_color)
-        draw_colored_polygon(PackedVector2Array([position + Vector2(10, -10), position + Vector2(9, -18), position + Vector2(16, -12)]), body_color)
-        draw_circle(position + Vector2(17, -5), 1.2, Color("#30251f"))
+        draw_circle(animal_draw_position + Vector2(14, -4), 7, body_color)
+        paint_oval(Rect2(animal_draw_position + Vector2(15, -5), Vector2(8, 6)), spot_color)
+        draw_colored_polygon(PackedVector2Array([animal_draw_position + Vector2(10, -10), animal_draw_position + Vector2(9, -18), animal_draw_position + Vector2(16, -12)]), body_color)
+        draw_circle(animal_draw_position + Vector2(17, -5), 1.2, Color("#30251f"))
     elif species == &"chicken" or species == &"duck":
-        draw_circle(position + Vector2(10, -10), 6, body_color)
-        draw_circle(position + Vector2(12, -11), 1.1, Color("#30251f"))
-        draw_colored_polygon(PackedVector2Array([position + Vector2(15, -9), position + Vector2(22, -7), position + Vector2(15, -5)]), Color("#e49b43"))
+        draw_circle(animal_draw_position + Vector2(10, -10), 6, body_color)
+        draw_circle(animal_draw_position + Vector2(12, -11), 1.1, Color("#30251f"))
+        draw_colored_polygon(PackedVector2Array([animal_draw_position + Vector2(15, -9), animal_draw_position + Vector2(22, -7), animal_draw_position + Vector2(15, -5)]), Color("#e49b43"))
         if species == &"chicken":
-            draw_circle(position + Vector2(9, -17), 2.3, Color("#c94f3e"))
+            draw_circle(animal_draw_position + Vector2(9, -17), 2.3, Color("#c94f3e"))
     else:
-        draw_circle(position + Vector2(12, -9), 7, body_color)
-        draw_circle(position + Vector2(15, -10), 1.1, Color("#30251f"))
-        draw_line(position + Vector2(-7, 8), position + Vector2(-8, 14), Color("#554a3e"), 2.0, true)
-        draw_line(position + Vector2(7, 8), position + Vector2(8, 14), Color("#554a3e"), 2.0, true)
+        draw_circle(animal_draw_position + Vector2(12, -9), 7, body_color)
+        draw_circle(animal_draw_position + Vector2(15, -10), 1.1, Color("#30251f"))
+        draw_line(animal_draw_position + Vector2(-7, 8), animal_draw_position + Vector2(-8, 14), Color("#554a3e"), 2.0, true)
+        draw_line(animal_draw_position + Vector2(7, 8), animal_draw_position + Vector2(8, 14), Color("#554a3e"), 2.0, true)
 
 
-func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
+func _draw_farm_plot(plot_draw_position: Vector2, plot_id: int) -> void:
     if farming_system == null or not farming_system.plots.has(plot_id):
         return
     var plot: Dictionary = farming_system.plots[plot_id]
-    var rect := Rect2(position + Vector2(-19, -12), Vector2(38, 24))
+    var rect := Rect2(plot_draw_position + Vector2(-19, -12), Vector2(38, 24))
     draw_rect(rect, Color("#59402b"))
-    draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#765338"))
+    draw_rect(Rect2(rect.plot_draw_position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#765338"))
     var crop_id := StringName(str(plot.get("crop_id", "")))
     if crop_id == &"":
         return
@@ -1333,7 +1333,7 @@ func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
     var height := 5.0 + float(stage) * 5.0
     for plant_index in range(3):
         var x_offset := -10.0 + float(plant_index) * 10.0
-        var base := position + Vector2(x_offset, 4)
+        var base := plot_draw_position + Vector2(x_offset, 4)
         draw_line(base, base + Vector2(0, -height), Color("#47713b"), 2.0, true)
         draw_colored_polygon(PackedVector2Array([
             base + Vector2(0, -height * 0.55),
@@ -1350,7 +1350,7 @@ func _draw_farm_plot(position: Vector2, plot_id: int) -> void:
         if stage >= 2:
             draw_circle(base + Vector2(0, -height - 2), 3.2, fruit_color)
     if bool(plot.get("watered", false)):
-        draw_circle(position + Vector2(14, 7), 2.0, Color("#6db5cf"))
+        draw_circle(plot_draw_position + Vector2(14, 7), 2.0, Color("#6db5cf"))
 
 
 func _show_message(value: String) -> void:
@@ -1978,7 +1978,7 @@ func _is_animal_position_blocked(candidate: Vector2) -> bool:
 
 func _draw_animal(p: Vector2, animal: Dictionary) -> void:
     var is_deer := String(animal["species"]) == "deer"
-    var scale := 1.0 if is_deer else 0.72
+    var animal_scale := 1.0 if is_deer else 0.72
     var fur := Color("#a9784d") if is_deer else Color("#b88c61")
     var gait := sin(float(animal.get("walk_phase", 0.0)))
     var bob := absf(gait) * (2.0 if is_deer else 1.5)
@@ -1986,17 +1986,17 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
     var shadow_size := Vector2(34.0, 12.0) if is_deer else Vector2(23.0, 9.0)
     paint_oval(Rect2(p + Vector2(-shadow_size.x * 0.5, 7), shadow_size), Color(0.03, 0.05, 0.03, 0.25))
     # Corpo e pernas em silhuetas simples, mantendo leitura em tela pequena.
-    paint_oval(Rect2(p + Vector2(-15.0 * scale, -13.0 * scale), Vector2(30.0 * scale, 18.0 * scale)), fur)
+    paint_oval(Rect2(p + Vector2(-15.0 * animal_scale, -13.0 * animal_scale), Vector2(30.0 * animal_scale, 18.0 * animal_scale)), fur)
     # Plano de luz e sombra suave dá volume ao pelo sem alterar a silhueta.
-    paint_oval(Rect2(p + Vector2(-10.0 * scale, -12.0 * scale), Vector2(18.0 * scale, 5.0 * scale)), fur.lightened(0.20))
-    draw_line(p + Vector2(-12.0 * scale, -5.0 * scale), p + Vector2(5.0 * scale, -7.0 * scale), fur.lightened(0.28), 1.2 * scale, true)
-    draw_line(p + Vector2(-8.0 * scale, 2.0 * scale), p + Vector2(7.0 * scale, 3.0 * scale), fur.darkened(0.18), 1.1 * scale, true)
-    draw_line(p + Vector2(-8.0 * scale, -1.0 * scale), p + Vector2(-10.0 * scale, 9.0 * scale + gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
-    draw_line(p + Vector2(7.0 * scale, -1.0 * scale), p + Vector2(9.0 * scale, 9.0 * scale - gait * 2.0 * scale), Color("#594333"), 2.5 * scale, true)
-    draw_circle(p + Vector2(13.0 * scale, -12.0 * scale), 6.0 * scale, fur)
-    draw_circle(p + Vector2(12.0 * scale, -15.0 * scale), 2.2 * scale, fur.lightened(0.22))
-    draw_circle(p + Vector2(15.0 * scale, -14.0 * scale), 1.2 * scale, Color("#241d18"))
-    draw_circle(p + Vector2(17.0 * scale, -10.0 * scale), 1.3 * scale, fur.darkened(0.20))
+    paint_oval(Rect2(p + Vector2(-10.0 * animal_scale, -12.0 * animal_scale), Vector2(18.0 * animal_scale, 5.0 * animal_scale)), fur.lightened(0.20))
+    draw_line(p + Vector2(-12.0 * animal_scale, -5.0 * animal_scale), p + Vector2(5.0 * animal_scale, -7.0 * animal_scale), fur.lightened(0.28), 1.2 * animal_scale, true)
+    draw_line(p + Vector2(-8.0 * animal_scale, 2.0 * animal_scale), p + Vector2(7.0 * animal_scale, 3.0 * animal_scale), fur.darkened(0.18), 1.1 * animal_scale, true)
+    draw_line(p + Vector2(-8.0 * animal_scale, -1.0 * animal_scale), p + Vector2(-10.0 * animal_scale, 9.0 * animal_scale + gait * 2.0 * animal_scale), Color("#594333"), 2.5 * animal_scale, true)
+    draw_line(p + Vector2(7.0 * animal_scale, -1.0 * animal_scale), p + Vector2(9.0 * animal_scale, 9.0 * animal_scale - gait * 2.0 * animal_scale), Color("#594333"), 2.5 * animal_scale, true)
+    draw_circle(p + Vector2(13.0 * animal_scale, -12.0 * animal_scale), 6.0 * animal_scale, fur)
+    draw_circle(p + Vector2(12.0 * animal_scale, -15.0 * animal_scale), 2.2 * animal_scale, fur.lightened(0.22))
+    draw_circle(p + Vector2(15.0 * animal_scale, -14.0 * animal_scale), 1.2 * animal_scale, Color("#241d18"))
+    draw_circle(p + Vector2(17.0 * animal_scale, -10.0 * animal_scale), 1.3 * animal_scale, fur.darkened(0.20))
     if is_deer:
         draw_line(p + Vector2(11, -19), p + Vector2(8, -27), Color("#76583b"), 2.0, true)
         draw_line(p + Vector2(8, -27), p + Vector2(5, -30), Color("#76583b"), 1.5, true)
