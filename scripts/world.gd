@@ -1,5 +1,10 @@
 extends Node2D
 
+# Arte original em SVG, importada pelo Godot e desenhada como regiões de atlas.
+const GROUND_TEXTURE: Texture2D = preload("res://art/hd/ground_meadow.svg")
+const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
+const ATLAS_CELL := 256.0
+
 # WILD FRONTIER 2D - mundo inicial para Android.
 # A arte atual e desenhada por codigo para manter o prototipo leve.
 # Sprites CC0 serao integrados em uma etapa propria.
@@ -11,7 +16,6 @@ const JOY_RADIUS := 62.0
 const COLLECT_CENTER := Vector2(850.0, 425.0)
 const INTERACTION_RANGE := 82.0
 
-var rng := RandomNumberGenerator.new()
 var player_position := Vector2(480.0, 255.0)
 var joystick_vector := Vector2.ZERO
 var joystick_finger := -1
@@ -35,7 +39,6 @@ var harvest_rocks: Array[Vector2] = [
 var campfires: Array[Vector2] = []
 
 func _ready() -> void:
-    rng.seed = 27491
     _load_game()
     queue_redraw()
 
@@ -215,30 +218,7 @@ func _show_message(value: String) -> void:
     queue_redraw()
 
 func _draw() -> void:
-    # Reiniciar a semente evita que a vegetacao pisque a cada redesenho.
-    rng.seed = 27491
-    draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color("#668f55"))
-    for i in range(420):
-        var p := Vector2(rng.randf_range(0, 960), rng.randf_range(0, 540))
-        var grass_color := Color("#759d61")
-        var shade := rng.randi_range(0, 2)
-        if shade == 1:
-            grass_color = Color("#5d854d")
-        elif shade == 2:
-            grass_color = Color("#83a96a")
-        draw_line(p, p + Vector2(rng.randf_range(-2, 2), rng.randf_range(2, 6)), grass_color, 2.0)
-
-    var path_points := PackedVector2Array([
-        Vector2(-20, 390), Vector2(170, 355), Vector2(330, 390),
-        Vector2(500, 350), Vector2(690, 375), Vector2(980, 315)
-    ])
-    for i in range(path_points.size() - 1):
-        draw_line(path_points[i], path_points[i + 1], Color("#a98255"), 76.0, true)
-        draw_line(path_points[i], path_points[i + 1], Color("#c19a69"), 62.0, true)
-    for i in range(90):
-        var p := Vector2(rng.randf_range(0, 960), rng.randf_range(320, 430))
-        draw_circle(p, rng.randf_range(1.0, 2.5), Color("#8f704f"))
-
+    draw_texture_rect(GROUND_TEXTURE, Rect2(Vector2.ZERO, WORLD_SIZE), false)
     for p in [Vector2(110,130), Vector2(205,90), Vector2(790,115), Vector2(865,235), Vector2(125,470), Vector2(740,465)]:
         _draw_bush(p)
     _draw_rock(Vector2(675,255))
@@ -263,53 +243,43 @@ func _draw_night_overlay() -> void:
         draw_rect(Rect2(Vector2.ZERO, WORLD_SIZE), Color(0.025, 0.045, 0.12, darkness))
 
 func _draw_campfire(p: Vector2) -> void:
-    # Halo quente desenhado por cima da camada noturna.
-    draw_circle(p + Vector2(0, -8), 78, Color(1.0, 0.48, 0.12, 0.055))
-    draw_circle(p + Vector2(0, -8), 49, Color(1.0, 0.58, 0.18, 0.09))
-    paint_oval(Rect2(p + Vector2(-22, 9), Vector2(44, 13)), Color(0, 0, 0, 0.22))
-    draw_line(p + Vector2(-15, 5), p + Vector2(15, -3), Color("#65452f"), 7.0)
-    draw_line(p + Vector2(-13, -3), p + Vector2(14, 6), Color("#795239"), 7.0)
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-8, 1), p + Vector2(-5, -16), p + Vector2(1, -28),
-        p + Vector2(8, -14), p + Vector2(7, 1)
-    ]), Color("#e58a32"))
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-3, 1), p + Vector2(0, -13), p + Vector2(4, -4)
-    ]), Color("#ffd36a"))
+    # Luz quente em camadas, sobreposta ao ambiente noturno.
+    draw_circle(p + Vector2(0, -10), 82, Color(1.0, 0.43, 0.10, 0.045))
+    draw_circle(p + Vector2(0, -10), 56, Color(1.0, 0.52, 0.13, 0.075))
+    draw_circle(p + Vector2(0, -10), 34, Color(1.0, 0.66, 0.24, 0.09))
+    _draw_atlas_sprite(p, Vector2(512, 256), Vector2(72, 78), Vector2(0, -8))
 
 func _draw_water_feature() -> void:
-    paint_oval(Rect2(Vector2(735, 25), Vector2(145, 72)), Color("#426f78"))
-    paint_oval(Rect2(Vector2(744, 32), Vector2(125, 55)), Color("#57909a"))
-    draw_arc(Vector2(790, 53), 43, PI, TAU, 24, Color("#8db7b0"), 3.0)
+    _draw_atlas_sprite(Vector2(808, 61), Vector2(768, 256), Vector2(164, 92))
 
 func _draw_hud() -> void:
-    draw_string(ThemeDB.fallback_font, Vector2(24, 34), "WILD FRONTIER 2D", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("#f2ead4"))
-    draw_string(ThemeDB.fallback_font, Vector2(26, 54), "DIA %d  •  %s" % [day_number, _day_phase_name()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#e0e6c8"))
-    draw_string(ThemeDB.fallback_font, Vector2(24, 86), "MADEIRA: %d   PEDRA: %d" % [wood, stone], HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color("#fff2cf"))
-    draw_string(ThemeDB.fallback_font, Vector2(24, 110), "FOME: %d%%   SEDE: %d%%" % [roundi(hunger), roundi(thirst)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff2cf"))
+    # Painel escuro translúcido melhora a leitura sobre qualquer terreno.
+    draw_rect(Rect2(13, 13, 365, 111), Color(0.055, 0.105, 0.075, 0.82), true)
+    draw_rect(Rect2(13, 13, 365, 111), Color("#d6c29a"), false, 2.0)
+    draw_line(Vector2(26, 62), Vector2(365, 62), Color(0.78, 0.70, 0.51, 0.55), 1.0)
+    draw_string(ThemeDB.fallback_font, Vector2(28, 37), "WILD FRONTIER 2D", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color("#f6edda"))
+    draw_string(ThemeDB.fallback_font, Vector2(29, 55), "DIA %d  •  %s" % [day_number, _day_phase_name()], HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#d9e4c4"))
+    draw_string(ThemeDB.fallback_font, Vector2(28, 84), "MADEIRA: %d   PEDRA: %d" % [wood, stone], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#fff1cf"))
+    draw_string(ThemeDB.fallback_font, Vector2(28, 108), "FOME: %d%%   SEDE: %d%%" % [roundi(hunger), roundi(thirst)], HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f4e7c9"))
 
     _draw_action_button(Vector2(850, 425), "PEGAR")
     _draw_action_button(Vector2(850, 315), "CRIAR")
     _draw_action_button(Vector2(850, 205), "SALVAR")
     draw_string(ThemeDB.fallback_font, Vector2(770, 492), "Aproxime-se e toque", HORIZONTAL_ALIGNMENT_LEFT, -1, 11, Color("#f2ead4"))
     if message != "":
-        draw_string(ThemeDB.fallback_font, Vector2(480, 145), message, HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color("#fff4d7"))
+        draw_rect(Rect2(320, 125, 320, 35), Color(0.055, 0.105, 0.075, 0.82), true)
+        draw_string(ThemeDB.fallback_font, Vector2(480, 149), message, HORIZONTAL_ALIGNMENT_CENTER, -1, 16, Color("#fff4d7"))
 
 func _draw_action_button(center: Vector2, caption: String) -> void:
-    draw_circle(center, 43, Color(0.12, 0.18, 0.12, 0.78))
-    draw_arc(center, 43, 0.0, TAU, 48, Color("#f1e8c9"), 3.0)
-    draw_string(ThemeDB.fallback_font, center + Vector2(-31, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff4d7"))
+    draw_circle(center + Vector2(0, 3), 46, Color(0.02, 0.045, 0.03, 0.34))
+    draw_circle(center, 43, Color("#263d2d"))
+    draw_circle(center, 37, Color("#3b5940"))
+    draw_arc(center, 43, 0.0, TAU, 56, Color("#e5d5b3"), 3.0)
+    draw_arc(center, 36, 0.0, TAU, 48, Color(0.73, 0.79, 0.59, 0.52), 1.5)
+    draw_string(ThemeDB.fallback_font, center + Vector2(-30, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
 
 func _draw_player(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-17, 15), Vector2(34, 13)), Color(0, 0, 0, 0.25))
-    draw_circle(p + Vector2(-10, 1), 9, Color("#8b5636"))
-    draw_circle(p + Vector2(0, 2), 13, Color("#315f86"))
-    draw_circle(p + Vector2(0, -14), 9, Color("#e9b98d"))
-    draw_arc(p + Vector2(0, -17), 9, PI, TAU, 16, Color("#49372c"), 4.0)
-    draw_circle(p + Vector2(-3, -14), 1.2, Color("#30251f"))
-    draw_circle(p + Vector2(3, -14), 1.2, Color("#30251f"))
-    draw_line(p + Vector2(-6, 11), p + Vector2(-8, 18), Color("#3a302b"), 4.0)
-    draw_line(p + Vector2(6, 11), p + Vector2(8, 18), Color("#3a302b"), 4.0)
+    _draw_atlas_sprite(p, Vector2(256, 256), Vector2(56, 70), Vector2(0, -5))
 
 func _draw_touch_controls() -> void:
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
@@ -320,26 +290,20 @@ func _draw_touch_controls() -> void:
     draw_string(ThemeDB.fallback_font, Vector2(185, 438), "TOQUE E ARRASTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2ead4"))
 
 func _draw_tree(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-25, 17), Vector2(55, 20)), Color(0, 0, 0, 0.18))
-    draw_rect(Rect2(p + Vector2(-5, 0), Vector2(12, 29)), Color("#76533a"))
-    draw_circle(p + Vector2(0, -9), 27, Color("#315d3b"))
-    draw_circle(p + Vector2(-13, -15), 19, Color("#47784a"))
-    draw_circle(p + Vector2(13, -18), 18, Color("#56864d"))
-    draw_circle(p + Vector2(-4, -26), 12, Color("#6d9656"))
+    # Alterna carvalho, pinheiro e árvore jovem sem aleatoriedade entre frames.
+    var variant := absi(roundi(p.x + p.y)) % 3
+    _draw_atlas_sprite(p, Vector2(float(variant) * ATLAS_CELL, 0), Vector2(112, 126), Vector2(0, -8))
 
 func _draw_bush(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-19, 10), Vector2(42, 13)), Color(0, 0, 0, 0.15))
-    draw_circle(p, 15, Color("#3e7042"))
-    draw_circle(p + Vector2(-10, -3), 10, Color("#56884b"))
-    draw_circle(p + Vector2(8, -6), 11, Color("#6b9651"))
+    _draw_atlas_sprite(p, Vector2(768, 0), Vector2(78, 66), Vector2(0, -3))
 
 func _draw_rock(p: Vector2) -> void:
-    paint_oval(Rect2(p + Vector2(-13, 8), Vector2(31, 10)), Color(0, 0, 0, 0.16))
-    draw_colored_polygon(PackedVector2Array([
-        p + Vector2(-15, 2), p + Vector2(-8, -10), p + Vector2(5, -13),
-        p + Vector2(17, -3), p + Vector2(13, 9), p + Vector2(-8, 11)
-    ]), Color("#858b83"))
-    draw_line(p + Vector2(-7, -6), p + Vector2(4, -9), Color("#b4b9ad"), 2.0)
+    _draw_atlas_sprite(p, Vector2(0, 256), Vector2(68, 56), Vector2(0, -3))
+
+func _draw_atlas_sprite(center: Vector2, source: Vector2, size: Vector2, offset: Vector2 = Vector2.ZERO) -> void:
+    var destination := Rect2(center + offset - size * 0.5, size)
+    var source_rect := Rect2(source, Vector2(ATLAS_CELL, ATLAS_CELL))
+    draw_texture_rect_region(HD_ATLAS, destination, source_rect)
 
 func _day_phase_name() -> String:
     if day_clock < 0.20 or day_clock >= 0.80:

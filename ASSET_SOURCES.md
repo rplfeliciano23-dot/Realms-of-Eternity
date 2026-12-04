@@ -1,30 +1,31 @@
-# Catalogo de recursos 2D candidatos
+# Fontes e licenças de arte
 
-Este arquivo registra fontes para pesquisa e integracao. **Nenhum arquivo binario de terceiros foi copiado nesta etapa.** Cada pacote deve ser baixado, conferido e acompanhado de sua licenca antes de entrar no jogo.
+## Arte original integrada
 
-## Fonte principal: catalogo CC0
+Os arquivos em `art/hd/` foram criados especificamente para WILD FRONTIER 2D nesta integração. Não foram copiados sprites, texturas ou arquivos binários de terceiros para essa camada visual.
 
-- Repositorio: https://github.com/Tiddybub/2d-assets
-- Descricao: catalogo comunitario de pacotes 2D CC0, organizado por personagens, efeitos, natureza, terrenos e outros generos.
-- Uso planejado: selecionar sprites de personagem, animais, arvores, rochas, vegetacao, itens, efeitos e UI.
-- Regra: verificar o arquivo SOURCE.md do pacote escolhido e manter registro local da origem.
+- `ground_meadow.svg`: pradaria e trilha ilustradas.
+- `wild_frontier_atlas.svg`: árvores, vegetação, rochas, personagem, fogueira, água e elementos de cenário.
+- Formato: SVG vetorial, sem dependências externas.
 
-## Fontes complementares para estudo tecnico
+## Catálogo candidato para expansões futuras
 
-- Godot 4.7: https://godotengine.org/releases/4.7/
-  - A versao 4.7 inclui VirtualJoystick nativo; podemos comparar com o joystick customizado atual antes de trocar.
+- Repositório: https://github.com/Tiddybub/2d-assets
+- Descrição: catálogo comunitário de pacotes 2D identificados como CC0, com fontes e arquivos de origem por pacote.
+- Uso planejado: pesquisar animais, animações, ferramentas, itens e efeitos que combinem com o estilo visual existente.
+- Regra: antes de importar qualquer pacote, conferir o SOURCE.md do próprio pacote e a licença original.
+
+## Fontes complementares para estudo técnico
+
+- Godot 4: https://godotengine.org/
 - Kenney: https://kenney.nl/assets
-  - Avaliar pacotes 2D e confirmar a licenca individual do pacote.
 - OpenGameArt: https://opengameart.org/
-  - Verificar individualmente licenca e atribuicao de cada asset.
 
-## Criterios de aceitacao
+## Critérios de aceitação para futuras artes
 
-1. Licenca CC0, MIT para codigo, ou outra licenca que permita o uso comercial pretendido.
-2. Compatibilidade visual com camera top-down/3-4.
-3. PNG com transparencia ou formato nativo Godot.
-4. Sprite sheets com dimensoes e quadros documentados.
-5. Baixo custo de memoria e textura para Android.
-6. Creditos e avisos de terceiros preservados quando exigidos.
-
-Nao copiar assets com licenca NC (nao comercial) ou licenca incerta.
+1. Licença que permita o uso comercial pretendido.
+2. Compatibilidade com câmera top-down/3-4.
+3. PNG com transparência, SVG simples ou formato nativo Godot.
+4. Sprite sheets com dimensões e quadros documentados.
+5. Memória e tamanho de textura adequados para Android.
+6. Créditos e avisos de terceiros preservados quando exigidos.

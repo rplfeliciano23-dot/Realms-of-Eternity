@@ -1,35 +1,27 @@
 # WILD FRONTIER 2D
 
-Jogo de sobrevivencia 2D para Android, desenvolvido em Godot 4.7.2.
+Jogo de sobrevivência 2D para Android, desenvolvido em Godot 4.7.2.
 
-## Estado da conversao
+## Estado atual
 
-O repositorio foi convertido para iniciar pela cena 2D `scenes/main.tscn`, com renderizador Compatibility e orientacao horizontal. Os scripts 3D antigos permanecem no historico e em pastas nao utilizadas pela cena principal; nao sao carregados pelo projeto 2D.
+O projeto inicia pela cena 2D `scenes/main.tscn`, com renderizador Compatibility e orientação horizontal. O mundo já possui movimento por teclado/joystick touchscreen, coleta de recursos, fome, sede, ciclo dia/noite, fabricação de fogueira e salvamento local.
 
-## Recursos ativos do prototipo
+## Atualização visual HD
 
-- Mundo 2D com vegetacao, trilha, agua, arvores e pedras desenhadas por codigo.
-- Movimento por teclado e joystick touchscreen.
-- Coleta de madeira e pedra por proximidade.
-- Contadores de recursos.
-- Fome, sede e ciclo de dia/noite basicos.
-- Fabricacao inicial de fogueira (consome recursos).
-- Salvamento local de progresso no Android.
-- Controles de salvar, criar e coletar.
+A primeira camada de arte original foi integrada em `art/hd/`: terreno ilustrado, árvores em três variantes, vegetação, rocha, personagem explorador, fogueira, lagoa e elementos de cenário. O script da cena principal desenha o terreno e regiões de um atlas SVG, mantendo os sistemas de jogo existentes.
+
+A arte usa vetores escaláveis com sombreamento, contornos orgânicos e detalhes em camadas. A etapa seguinte poderá incluir animações direcionais do personagem, animais, partículas, interface com ícones e áudio ambiente.
 
 ## Abrir
 
 1. Instale Godot 4.7.2 Standard.
-2. Importe este diretorio pelo Godot Project Manager selecionando `project.godot`.
-3. Execute a cena principal.
-
-## Proxima integracao
-
-A arte atual e placeholder procedural. Os sprites, tilesets, animais, animacoes, audio e efeitos serao integrados depois de validar cada pacote, sua licenca e o formato. Consulte `ASSET_SOURCES.md`.
+2. Importe este diretório pelo Godot Project Manager selecionando `project.godot`.
+3. Aguarde a importação dos arquivos SVG e execute a cena principal.
 
 ## Compatibilidade
 
 - Godot 4.7.2
 - GDScript
 - Renderer Compatibility / OpenGL ES
-- Android em orientacao horizontal
+- Android em orientação horizontal
+- Resolução lógica: 960 × 540
