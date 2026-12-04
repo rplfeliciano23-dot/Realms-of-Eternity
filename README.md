@@ -27,6 +27,15 @@ A arte usa vetores escaláveis com sombreamento, contornos orgânicos e detalhes
 - Resolução lógica: 960 × 540
 
 
+## Melhorias de movimentação, água e interação
+
+- Movimento com resposta mais rápida, aceleração e desaceleração refinadas.
+- Rios, riachos e lagoas agora permitem travessia a nado, com velocidade reduzida, animação visual de natação e barra de fôlego.
+- O fôlego se recupera ao sair da água; nadar sem fôlego reduz a velocidade e causa dano gradual, incentivando alcançar a margem.
+- O dash fica indisponível durante a natação para evitar impulsos irreais na água.
+- Ataques e uso de estações/portas consideram a direção para a qual o personagem está olhando.
+- Dicas contextuais apontam árvores, rochas, arbustos, criaturas e recursos coletáveis próximos.
+
 ## Sistemas 2.5D em desenvolvimento
 
 A branch de integração também preserva o streaming procedural por chunks, cinco biomas, fauna que reage à proximidade do jogador, inventário básico e ordenação dos objetos pelo eixo Y. A camada visual HD usa um atlas SVG compartilhado e uma textura de grama repetível, sem remover os sistemas de jogo existentes. Consulte `docs/2_5d_visual_pipeline.md` para o pipeline e os limites da integração.
