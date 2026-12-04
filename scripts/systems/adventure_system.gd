@@ -23,7 +23,7 @@ func _init(seed_value: int = 27491) -> void:
     _rng.seed = seed_value
 
 
-func update(delta: float, player_position: Vector2, is_night: bool, biome: String = "forest") -> Dictionary:
+func update(delta: float, player_position: Vector2, is_night: bool, biome: String = "forest", is_dashing: bool = false) -> Dictionary:
     var result: Dictionary = {"changed": false, "spawned": false, "player_damage": 0}
     _invulnerability_timer = maxf(0.0, _invulnerability_timer - delta)
     if is_night:
@@ -53,7 +53,7 @@ func update(delta: float, player_position: Vector2, is_night: bool, biome: Strin
                 hostile["position"] = enemy_position
                 result["changed"] = true
                 distance_to_player = enemy_position.distance_to(player_position)
-            if distance_to_player <= 33.0 and attack_cooldown <= 0.0 and _invulnerability_timer <= 0.0:
+            if distance_to_player <= 33.0 and attack_cooldown <= 0.0 and _invulnerability_timer <= 0.0 and not is_dashing:
                 var damage: int = int(hostile.get("damage", 6))
                 player_health = maxf(0.0, player_health - float(damage))
                 hostile["attack_cooldown"] = 1.35

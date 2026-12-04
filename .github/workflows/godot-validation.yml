@@ -29,3 +29,6 @@ jobs:
 
       - name: Run survival systems smoke tests
         run: godot --headless --path . --script res://tests/survival_system_smoke_test.gd
+
+      - name: Run mobile touch controls smoke tests
+        run: godot --headless --path . --script res://tests/mobile_controls_smoke_test.gd

@@ -20,34 +20,39 @@ const WORLD_SEED := 27491
 const CHUNK_LOAD_RADIUS := 1
 const PLAYER_SPEED := 190.0
 const PLAYER_ACCELERATION := 780.0
-const PLAYER_DECELERATION := 980.0
-const JOY_CENTER := Vector2(105.0, 425.0)
-const JOY_RADIUS := 62.0
-const INVENTORY_CENTER := Vector2(850.0, 135.0)
-const COLLECT_CENTER := Vector2(850.0, 225.0)
-const ATTACK_CENTER := Vector2(850.0, 315.0)
-const CRAFT_CENTER := Vector2(850.0, 405.0)
-const FARM_CENTER := Vector2(735.0, 405.0)
-const ANIMAL_CENTER := Vector2(735.0, 315.0)
-const BUILD_CENTER := Vector2(735.0, 225.0)
-const ACTION_RADIUS := 38.0
+const PLAYER_DECELERATION := 1120.0
+const DASH_SPEED := 390.0
+const DASH_DURATION := 0.18
+const DASH_COOLDOWN := 1.05
+const CAMERA_FOLLOW_SPEED := 8.5
 const INVENTORY_PANEL := Rect2(155.0, 55.0, 650.0, 430.0)
 const CRAFT_MENU_RECT := Rect2(310.0, 65.0, 340.0, 400.0)
 const CRAFT_MENU_RECIPES: Array[StringName] = [&"wooden_spear", &"campfire", &"copper_ingot", &"iron_ingot", &"silver_ingot", &"gold_ingot", &"copper_sword", &"iron_sword", &"gold_sword", &"pickaxe_copper", &"pickaxe_iron"]
 const INTERACTION_RANGE := 82.0
+const ACTION_RADIUS := 38.0
 
 var rng := RandomNumberGenerator.new()
 var chunk_generator: WorldChunkGenerator = WorldChunkGenerator.new()
 var loaded_chunks: Dictionary = {}
 var last_chunk_center := Vector2i(2147483647, 2147483647)
 var camera_offset := Vector2.ZERO
+var camera_base_offset := Vector2.ZERO
+var camera_initialized := false
+var camera_noise: FastNoiseLite = FastNoiseLite.new()
+var camera_shake_trauma := 0.0
+var camera_shake_phase := 0.0
 var player_position := Vector2(480.0, 255.0)
 var player_velocity := Vector2.ZERO
 var player_facing := Vector2.DOWN
 var player_walk_phase := 0.0
-var joystick_vector := Vector2.ZERO
-var joystick_finger := -1
-var joystick_active := false
+var player_dash_timer := 0.0
+var player_dash_cooldown := 0.0
+var player_dash_direction := Vector2.DOWN
+var tool_swing_timer := 0.0
+var footstep_dust_timer := 0.0
+var feedback_particles: Array[Dictionary] = []
+var interaction_hint_position := Vector2.ZERO
+var interaction_hint_label := ""
 var wood := 0
 var stone := 0
 var berries := 0
@@ -98,6 +103,8 @@ var animals: Array[Dictionary] = [
 
 func _ready() -> void:
     rng.seed = WORLD_SEED
+    camera_noise.seed = WORLD_SEED + 947
+    camera_noise.frequency = 1.6
     _setup_farming()
     _load_game()
     _refresh_loaded_chunks()
@@ -105,28 +112,51 @@ func _ready() -> void:
     queue_redraw()
 
 func _process(delta: float) -> void:
-    var adventure_changed: bool = false
-    var keyboard_vector := Input.get_vector("move_left", "move_right", "move_up", "move_down")
-    var movement := joystick_vector
-    if keyboard_vector.length() > 0.1:
-        movement = keyboard_vector
-    if movement.length() > 1.0:
-        movement = movement.normalized()
+    _process_action_inputs()
+    _update_mobile_controls_visibility()
 
-    # Aceleracao e desaceleracao graduais deixam o controle menos seco.
-    var target_velocity := movement * PLAYER_SPEED
-    if movement.length() > 0.08:
-        player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * delta)
-        # Preserva a direcao diagonal para a animacao, sem alterar a velocidade.
-        player_facing = movement.normalized()
+    var modal_blocks_movement: bool = inventory_open or crafting_menu_open
+    var movement: Vector2 = Input.get_vector("move_left", "move_right", "move_up", "move_down")
+    if modal_blocks_movement:
+        movement = Vector2.ZERO
+
+    player_dash_cooldown = maxf(0.0, player_dash_cooldown - delta)
+    if not modal_blocks_movement and Input.is_action_just_pressed("dash") and player_dash_cooldown <= 0.0:
+        player_dash_direction = movement.normalized() if movement.length() > 0.12 else player_facing
+        if player_dash_direction.length_squared() < 0.01:
+            player_dash_direction = Vector2.DOWN
+        player_dash_timer = DASH_DURATION
+        player_dash_cooldown = DASH_COOLDOWN
+        _add_camera_trauma(0.09)
+        _spawn_feedback_particles(player_position + Vector2(0.0, 10.0), Color("#d7e5c8"), 7, 88.0)
+
+    var is_player_dashing: bool = player_dash_timer > 0.0
+    if is_player_dashing:
+        player_dash_timer = maxf(0.0, player_dash_timer - delta)
+        player_velocity = player_dash_direction * DASH_SPEED
+        player_facing = player_dash_direction
     else:
-        player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
+        var target_velocity: Vector2 = movement * PLAYER_SPEED
+        if movement.length() > 0.08:
+            player_velocity = player_velocity.move_toward(target_velocity, PLAYER_ACCELERATION * delta)
+            player_facing = movement.normalized()
+        else:
+            player_velocity = player_velocity.move_toward(Vector2.ZERO, PLAYER_DECELERATION * delta)
 
+    tool_swing_timer = maxf(0.0, tool_swing_timer - delta)
     _move_player_with_collisions(delta)
     _refresh_loaded_chunks()
-    _update_camera()
+    _update_camera(delta)
+
     if player_velocity.length() > 8.0:
         player_walk_phase += delta * minf(player_velocity.length() / PLAYER_SPEED, 1.0) * 11.0
+    if player_velocity.length() > 54.0 and not is_player_dashing:
+        footstep_dust_timer -= delta
+        if footstep_dust_timer <= 0.0:
+            _spawn_feedback_particles(player_position + Vector2(0.0, 13.0), Color("#c8b98b"), 2, 18.0)
+            footstep_dust_timer = 0.16
+    else:
+        footstep_dust_timer = minf(footstep_dust_timer, 0.05)
 
     day_clock += delta / 720.0
     if day_clock >= 1.0:
@@ -145,15 +175,18 @@ func _process(delta: float) -> void:
         survival_tick = 0.0
         queue_redraw()
 
+    var adventure_changed: bool = false
     if adventure_system != null:
         var current_biome: String = _current_biome_name()
         var is_night: bool = day_clock < 0.20 or day_clock >= 0.80
-        var encounter: Dictionary = adventure_system.update(delta, player_position, is_night, current_biome)
+        var encounter: Dictionary = adventure_system.update(delta, player_position, is_night, current_biome, is_player_dashing)
         adventure_changed = bool(encounter.get("changed", false))
         if bool(encounter.get("spawned", false)):
             _show_message("Uma criatura hostil apareceu! Prepare sua arma.")
         var incoming_damage: int = int(encounter.get("player_damage", 0))
         if incoming_damage > 0:
+            _add_camera_trauma(0.30)
+            _spawn_feedback_particles(player_position + Vector2(0.0, -12.0), Color("#d66f62"), 8, 82.0)
             if adventure_system.player_health <= 0.0:
                 _handle_player_defeat()
             else:
@@ -165,15 +198,16 @@ func _process(delta: float) -> void:
             message = ""
 
     fauna_update_accumulator += delta
-    var fauna_moved := false
+    var fauna_moved: bool = false
     if fauna_update_accumulator >= 0.08:
-        var fauna_delta := fauna_update_accumulator
+        var fauna_delta: float = fauna_update_accumulator
         fauna_update_accumulator = 0.0
         fauna_moved = _update_animals(fauna_delta)
 
-    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved or adventure_changed:
+    _update_feedback_particles(delta)
+    _update_interaction_hint()
+    if player_velocity.length() > 0.5 or message_time > 0.0 or fauna_moved or adventure_changed or not feedback_particles.is_empty() or camera_shake_trauma > 0.0:
         queue_redraw()
-
 
 func _move_player_with_collisions(delta: float) -> void:
     # Resolve X e Y separadamente para permitir deslizar pelas bordas.
@@ -219,32 +253,114 @@ func _is_position_blocked(candidate: Vector2) -> bool:
             return true
     if building_system != null:
         for tile in building_system.placed_blocks:
-            var shelter_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            if building_system.block_at(tile) == &"door_wood" and building_system.is_door_open(tile):
+                continue
+            var shelter_position: Vector2 = Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
             if candidate.distance_to(shelter_position) < PLAYER_RADIUS + 32.0:
                 return true
     return false
 
-func _input(event: InputEvent) -> void:
+func _unhandled_input(event: InputEvent) -> void:
     if event is InputEventScreenTouch and event.pressed:
         var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        if not inventory_open and local_pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
-            joystick_finger = event.index
-            joystick_active = true
-            _update_joystick(local_pos)
-        else:
-            _handle_action_touch(local_pos)
+        _handle_action_touch(local_pos)
     elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
         var mouse_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
         _handle_action_touch(mouse_pos)
-    elif event is InputEventScreenTouch and not event.pressed:
-        if event.index == joystick_finger:
-            joystick_finger = -1
-            joystick_active = false
-            joystick_vector = Vector2.ZERO
+
+
+func _process_action_inputs() -> void:
+    if inventory_open:
+        if Input.is_action_just_pressed("inventory"):
+            inventory_open = false
             queue_redraw()
-    elif event is InputEventScreenDrag and event.index == joystick_finger:
-        var local_drag: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        _update_joystick(local_drag)
+        return
+
+    if crafting_menu_open:
+        if Input.is_action_just_pressed("craft"):
+            crafting_menu_open = false
+            queue_redraw()
+        return
+
+    if construction_mode:
+        if Input.is_action_just_pressed("collect"):
+            _construct_nearest_blueprint()
+        if Input.is_action_just_pressed("build"):
+            construction_mode = false
+            _show_message("Modo de construção encerrado.")
+            queue_redraw()
+        return
+
+    if Input.is_action_just_pressed("inventory"):
+        inventory_open = true
+        queue_redraw()
+    if Input.is_action_just_pressed("collect"):
+        _collect_nearest()
+    if Input.is_action_just_pressed("attack"):
+        _attack_nearest_target()
+    if Input.is_action_just_pressed("craft"):
+        _craft_campfire()
+    if Input.is_action_just_pressed("interact"):
+        _interact_nearest()
+    if Input.is_action_just_pressed("farm"):
+        _farm_action()
+    if Input.is_action_just_pressed("animal"):
+        _farm_animal_action()
+    if Input.is_action_just_pressed("build"):
+        _build_shelter()
+
+
+func _update_mobile_controls_visibility() -> void:
+    var device_node: Node = get_node_or_null("/root/PipaloLite")
+    var touch_enabled: bool = device_node != null and bool(device_node.call("is_touch"))
+    var layout: Control = get_node_or_null("MobileControls/SafeArea/Layout") as Control
+    if layout == null:
+        return
+
+    var modal_open: bool = inventory_open or crafting_menu_open
+    var joystick: Control = layout.get_node_or_null("MoveJoystick") as Control
+    if joystick != null:
+        joystick.visible = touch_enabled and not modal_open
+
+    var button_names: Array[String] = [
+        "InventoryButton", "CollectButton", "AttackButton",
+        "CraftButton", "InteractButton", "DashButton",
+        "FarmButton", "AnimalButton", "BuildButton"
+    ]
+    for button_name in button_names:
+        var button: Control = layout.get_node_or_null(button_name) as Control
+        if button == null:
+            continue
+
+        var should_show: bool = touch_enabled and not modal_open and not construction_mode
+        if construction_mode:
+            should_show = touch_enabled and (button_name == "CollectButton" or button_name == "BuildButton")
+        button.visible = should_show
+
+        if button_name == "CollectButton" or button_name == "BuildButton":
+            _set_mobile_button_layout(button, button_name, construction_mode)
+
+
+func _set_mobile_button_layout(button: Control, button_name: String, build_mode: bool) -> void:
+    if build_mode:
+        if button.anchor_left != 0.0 or button.anchor_top != 0.0:
+            button.set_anchors_preset(Control.PRESET_TOP_LEFT)
+        button.position = Vector2(535.0, 400.0) if button_name == "CollectButton" else Vector2(615.0, 400.0)
+        button.size = Vector2(66.0, 66.0)
+        return
+
+    if button.anchor_left != 1.0 or button.anchor_top != 1.0:
+        button.set_anchors_preset(Control.PRESET_BOTTOM_RIGHT)
+    if button_name == "CollectButton":
+        button.offset_left = -175.0
+        button.offset_top = -280.0
+        button.offset_right = -109.0
+        button.offset_bottom = -214.0
+    else:
+        button.offset_left = -95.0
+        button.offset_top = -128.0
+        button.offset_right = -29.0
+        button.offset_bottom = -62.0
 
 
 func _handle_action_touch(pos: Vector2) -> void:
@@ -257,10 +373,7 @@ func _handle_action_touch(pos: Vector2) -> void:
         return
 
     if construction_mode:
-        if pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
-            _construct_nearest_blueprint()
-            return
-        if Rect2(850.0, 94.0, 78.0, 28.0).has_point(pos) or pos.distance_to(BUILD_CENTER) <= ACTION_RADIUS:
+        if Rect2(850.0, 94.0, 78.0, 28.0).has_point(pos):
             construction_mode = false
             _show_message("Modo de construção encerrado.")
             queue_redraw()
@@ -268,7 +381,7 @@ func _handle_action_touch(pos: Vector2) -> void:
         if Rect2(690.0, 92.0, 250.0, 365.0).has_point(pos):
             _handle_build_menu_touch(pos)
             return
-        if pos.x < 180.0 or pos.x > 690.0 or pos.y < 135.0 or pos.y > 465.0 or pos.distance_to(JOY_CENTER) <= 100.0:
+        if pos.x < 180.0 or pos.x > 690.0 or pos.y < 135.0 or pos.y > 465.0:
             return
         _place_blueprint_at(pos + camera_offset)
         return
@@ -276,35 +389,11 @@ func _handle_action_touch(pos: Vector2) -> void:
     if pos.y >= 477.0 and pos.y <= 515.0 and pos.x >= 300.0 and pos.x <= 669.0:
         var hotbar_ids: Array = farm_inventory.to_dict().keys() if farm_inventory != null else []
         hotbar_ids.sort()
-        var hotbar_slot := clampi(floori((pos.x - 300.0) / 41.0), 0, 8)
+        var hotbar_slot: int = clampi(floori((pos.x - 300.0) / 41.0), 0, 8)
         if hotbar_slot < hotbar_ids.size():
             selected_inventory_item = StringName(str(hotbar_ids[hotbar_slot]))
             queue_redraw()
-        return
-    if pos.distance_to(INVENTORY_CENTER) <= ACTION_RADIUS:
-        inventory_open = true
-        queue_redraw()
-    elif pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
-        _collect_nearest()
-    elif pos.distance_to(ATTACK_CENTER) <= ACTION_RADIUS:
-        _attack_nearest_target()
-    elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
-        _craft_campfire()
-    elif pos.distance_to(ANIMAL_CENTER) <= ACTION_RADIUS:
-        _farm_animal_action()
-    elif pos.distance_to(BUILD_CENTER) <= ACTION_RADIUS:
-        _build_shelter()
-    elif pos.distance_to(FARM_CENTER) <= ACTION_RADIUS:
-        _farm_action()
-    else:
-        queue_redraw()
 
-func _update_joystick(pos: Vector2) -> void:
-    var offset := pos - JOY_CENTER
-    if offset.length() > JOY_RADIUS:
-        offset = offset.normalized() * JOY_RADIUS
-    joystick_vector = offset / JOY_RADIUS
-    queue_redraw()
 
 func _collect_nearest() -> void:
     if _collect_nearest_animal_product():
@@ -381,6 +470,7 @@ func _collect_nearest() -> void:
     if nearest_distance > INTERACTION_RANGE or target_kind == "":
         _show_message("Chegue mais perto de um recurso.")
         return
+    _spawn_feedback_particles(target_position, Color("#d6c08f"), 3, 30.0)
 
     match target_kind:
         "wood_drop":
@@ -461,6 +551,8 @@ func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
     return chunk
 
 func _attack_nearest_target() -> void:
+    tool_swing_timer = 0.20
+    _add_camera_trauma(0.035)
     if _attack_nearest_hostile():
         return
     var kind := ""
@@ -540,6 +632,7 @@ func _attack_nearest_target() -> void:
                     required = 7
         if hits < required:
             node_hits[target] = hits
+            _spawn_feedback_particles(target + Vector2(0.0, -6.0), Color("#c5b49a") if is_tree else Color("#c9d0c8"), 4, 46.0)
             _show_message(("Machadada " if is_tree else "Picaretada ") + str(hits) + "/" + str(required))
         else:
             node_hits.erase(target)
@@ -566,13 +659,19 @@ func _attack_nearest_target() -> void:
             else:
                 harvest_rocks.remove_at(target_index)
             if is_tree:
+                _add_camera_trauma(0.10)
+                _spawn_feedback_particles(target, Color("#a87849"), 11, 78.0)
                 wood_drops.append(target + Vector2(-12, 8))
                 wood_drops.append(target + Vector2(12, 10))
                 _show_message("Árvore derrubada! Recolha os troncos com PEGAR.")
             elif kind == "ore":
+                _add_camera_trauma(0.08)
+                _spawn_feedback_particles(target, Color("#c78b60"), 9, 70.0)
                 var ore_display_name: String = String(WFContentCatalog.items().get(target_ore_id, {}).get("name", target_ore_id))
                 _show_message("Veio de " + ore_display_name.to_lower() + " minerado! Recolha com PEGAR.")
             else:
+                _add_camera_trauma(0.09)
+                _spawn_feedback_particles(target, Color("#c1c8c4"), 9, 70.0)
                 stone_drops.append(target + Vector2(-9, 6))
                 stone_drops.append(target + Vector2(10, 8))
                 _show_message("Rocha quebrada! Recolha as pedras com PEGAR.")
@@ -597,7 +696,9 @@ func _attack_nearest_hostile() -> bool:
     var result: Dictionary = adventure_system.attack_nearest(player_position, INTERACTION_RANGE + 22.0, damage)
     if result.is_empty():
         return false
+    _spawn_feedback_particles(player_position + player_facing * 24.0, Color("#b9d68d"), 6, 60.0)
     if bool(result.get("defeated", false)):
+        _add_camera_trauma(0.11)
         var drop_id: StringName = StringName(str(result.get("drop_id", "")))
         var drop_amount: int = int(result.get("drop_amount", 0))
         if drop_id != &"" and drop_amount > 0:
@@ -652,6 +753,38 @@ func _attack_nearest_animal() -> void:
     queue_redraw()
 
 
+func _interact_nearest() -> void:
+    if building_system == null:
+        _show_message("Nada para usar por aqui.")
+        return
+    var best_tile: Vector2i = Vector2i(2147483647, 2147483647)
+    var best_block: StringName = &""
+    var best_distance: float = 118.0
+    for tile in building_system.placed_blocks:
+        var block_id: StringName = building_system.block_at(tile)
+        if block_id != &"door_wood" and block_id != &"workbench" and block_id != &"furnace":
+            continue
+        var station_position: Vector2 = Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+        var distance: float = player_position.distance_to(station_position)
+        if distance < best_distance:
+            best_distance = distance
+            best_tile = tile
+            best_block = block_id
+    if best_block == &"":
+        _show_message("Aproxime-se de uma porta, bancada ou fornalha.")
+        return
+    if best_block == &"door_wood":
+        building_system.toggle_door(best_tile)
+        _show_message("Porta " + ("aberta." if building_system.is_door_open(best_tile) else "fechada."))
+        _spawn_feedback_particles(player_position, Color("#d7ba8b"), 3, 24.0)
+        _save_game(false)
+    else:
+        crafting_menu_open = true
+        var station_name: String = String(WFContentCatalog.items().get(best_block, {}).get("name", best_block))
+        _show_message(station_name + " pronta. Escolha uma receita em CRIAR.")
+    queue_redraw()
+
+
 func _craft_campfire() -> void:
     if not has_axe and sticks >= 3 and loose_stones >= 2:
         sticks -= 3
@@ -674,7 +807,7 @@ func _craft_campfire() -> void:
 
 
 func _handle_crafting_menu_touch(pos: Vector2) -> void:
-    if Rect2(575.0, 74.0, 66.0, 28.0).has_point(pos) or pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
+    if Rect2(575.0, 74.0, 66.0, 28.0).has_point(pos):
         crafting_menu_open = false
         queue_redraw()
         return
@@ -1157,14 +1290,38 @@ func _draw() -> void:
     draw_set_transform(-camera_offset, 0.0, Vector2.ONE)
     _draw_world_chunks()
     _draw_sorted_world_objects()
+    _draw_feedback_particles()
+    _draw_interaction_hint()
     _draw_night_overlay()
     draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
     _draw_touch_controls()
     _draw_hud()
 
 
-func _update_camera() -> void:
-    camera_offset = player_position - VIEW_SIZE * 0.5
+func _update_camera(delta: float = 1.0) -> void:
+    var look_ahead: Vector2 = player_velocity * 0.14
+    var target_offset: Vector2 = player_position + look_ahead - VIEW_SIZE * 0.5
+    if not camera_initialized:
+        camera_base_offset = target_offset
+        camera_initialized = true
+    else:
+        var smoothing: float = 1.0 - exp(-CAMERA_FOLLOW_SPEED * maxf(delta, 0.0))
+        camera_base_offset = camera_base_offset.lerp(target_offset, smoothing)
+
+    camera_shake_trauma = maxf(0.0, camera_shake_trauma - delta * 2.7)
+    camera_shake_phase += delta * 23.0
+    var shake_strength: float = pow(camera_shake_trauma, 2.0) * 9.0
+    var shake_offset := Vector2(
+        camera_noise.get_noise_1d(camera_shake_phase),
+        camera_noise.get_noise_1d(camera_shake_phase + 41.0)
+    ) * shake_strength
+    camera_offset = camera_base_offset + shake_offset
+
+
+func _add_camera_trauma(amount: float) -> void:
+    camera_shake_trauma = clampf(camera_shake_trauma + amount, 0.0, 1.0)
+
+
 
 
 func _refresh_loaded_chunks() -> void:
@@ -1351,7 +1508,12 @@ func _draw_sorted_world_objects() -> void:
         for tile in building_system.placed_blocks:
             var building_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
             if _position_is_visible(building_position):
-                objects.append({"kind": "building_piece", "position": building_position, "block_id": StringName(str(building_system.placed_blocks[tile]))})
+                objects.append({
+                    "kind": "building_piece",
+                    "position": building_position,
+                    "block_id": StringName(str(building_system.placed_blocks[tile])),
+                    "door_open": building_system.is_door_open(tile)
+                })
         for tile in building_system.blueprints:
             var blueprint_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
             if _position_is_visible(blueprint_position):
@@ -1397,7 +1559,7 @@ func _draw_sorted_world_objects() -> void:
             "shelter":
                 _draw_basic_shelter(p)
             "building_piece":
-                _draw_building_piece(p, StringName(str(item.get("block_id", ""))), false)
+                _draw_building_piece(p, StringName(str(item.get("block_id", ""))), false, bool(item.get("door_open", false)))
             "blueprint":
                 _draw_building_piece(p, StringName(str(item.get("block_id", ""))), true)
             "animal":
@@ -1441,7 +1603,7 @@ func _draw_basic_shelter(p: Vector2) -> void:
     draw_line(p + Vector2(31, -28), p + Vector2(31, 3), Color("#d5a16b"), 2.0, true)
 
 
-func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool) -> void:
+func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool, door_open: bool = false) -> void:
     var alpha := 0.42 if ghost else 1.0
     var base := Rect2(p + Vector2(-22, -20), Vector2(44, 40))
     match block_id:
@@ -1454,9 +1616,14 @@ func _draw_building_piece(p: Vector2, block_id: StringName, ghost: bool) -> void
             for y in [-24.0, -12.0, 0.0, 12.0]:
                 draw_line(p + Vector2(-19, y), p + Vector2(19, y), Color(0.72, 0.49, 0.27, alpha), 3.0)
         &"door_wood":
-            draw_rect(Rect2(p + Vector2(-16, -35), Vector2(32, 55)), Color(0.35, 0.21, 0.13, alpha))
-            draw_rect(Rect2(p + Vector2(-12, -31), Vector2(24, 48)), Color(0.61, 0.39, 0.22, alpha), false, 3.0)
-            draw_circle(p + Vector2(7, -7), 2.0, Color(0.91, 0.75, 0.43, alpha))
+            if door_open:
+                draw_rect(Rect2(p + Vector2(-18, -34), Vector2(7, 54)), Color(0.35, 0.21, 0.13, alpha))
+                draw_line(p + Vector2(-14, -31), p + Vector2(7, -40), Color(0.71, 0.48, 0.29, alpha), 3.0, true)
+                draw_circle(p + Vector2(5, -38), 1.8, Color(0.91, 0.75, 0.43, alpha))
+            else:
+                draw_rect(Rect2(p + Vector2(-16, -35), Vector2(32, 55)), Color(0.35, 0.21, 0.13, alpha))
+                draw_rect(Rect2(p + Vector2(-12, -31), Vector2(24, 48)), Color(0.61, 0.39, 0.22, alpha), false, 3.0)
+                draw_circle(p + Vector2(7, -7), 2.0, Color(0.91, 0.75, 0.43, alpha))
         &"window_wood":
             draw_rect(Rect2(p + Vector2(-21, -28), Vector2(42, 38)), Color(0.42, 0.27, 0.17, alpha))
             draw_rect(Rect2(p + Vector2(-13, -21), Vector2(26, 24)), Color(0.43, 0.72, 0.79, alpha))
@@ -1723,6 +1890,10 @@ func _draw_player(p: Vector2) -> void:
     p.y -= bob
 
     paint_oval(Rect2(p + Vector2(-18, 13 + bob), Vector2(38, 16)), Color(0.02, 0.04, 0.03, 0.30))
+    if player_dash_timer > 0.0:
+        for trail_index in range(3):
+            var trail_start: Vector2 = p - player_dash_direction * (13.0 + float(trail_index) * 8.0)
+            draw_line(trail_start, trail_start - player_dash_direction * 14.0, Color(0.84, 0.91, 0.78, 0.30 - float(trail_index) * 0.07), 3.0, true)
 
     # Pernas e botas: o balanço acompanha a velocidade real.
     draw_line(p + Vector2(-7, 10), p + Vector2(-10 + leg_swing, 19), Color("#44342b"), 5.0, true)
@@ -1774,20 +1945,14 @@ func _draw_player(p: Vector2) -> void:
         else:
             draw_circle(p + Vector2(-3, -29), 1.1, Color("#30251f"))
 
+    if tool_swing_timer > 0.0:
+        var swing_alpha: float = clampf(tool_swing_timer / 0.20, 0.0, 1.0)
+        var swing_center: Vector2 = p + player_facing * 22.0 + Vector2(0.0, -10.0)
+        var facing_angle: float = player_facing.angle()
+        draw_arc(swing_center, 22.0, facing_angle - 0.72, facing_angle + 0.72, 20, Color(0.96, 0.86, 0.63, swing_alpha), 3.0, true)
+
 func _draw_touch_controls() -> void:
-    _draw_action_button(INVENTORY_CENTER, "BOLSA")
-    _draw_action_button(COLLECT_CENTER, "PEGAR")
-    _draw_action_button(ATTACK_CENTER, "ATACAR")
-    _draw_action_button(CRAFT_CENTER, "CRIAR")
-    _draw_action_button(FARM_CENTER, "FAZENDA")
-    _draw_action_button(ANIMAL_CENTER, "ANIMAL")
-    _draw_action_button(BUILD_CENTER, "OBRA" if construction_mode else "CONSTRUIR")
-    draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
-    draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
-    var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
-    draw_circle(knob_pos, 23, Color(0.88, 0.86, 0.72, 0.78))
-    draw_arc(knob_pos, 23, 0.0, TAU, 32, Color("#f5edcf"), 2.0)
-    draw_string(ThemeDB.fallback_font, Vector2(185, 438), "TOQUE E ARRASTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2ead4"))
+    # O joystick e os botoes vivem no CanvasLayer MobileControls, com multitoque e safe area.
     _draw_hotbar()
 
 func _draw_stick(p: Vector2) -> void:
@@ -1933,6 +2098,124 @@ func _load_ore_drops(value: Variant) -> Array[Dictionary]:
             continue
         loaded_drops.append({"position": Vector2(float(coordinates[0]), float(coordinates[1])), "item_id": item_id, "amount": amount})
     return loaded_drops
+
+
+func _update_interaction_hint() -> void:
+    var nearest_distance: float = INTERACTION_RANGE + 34.0
+    var nearest_position: Vector2 = Vector2.ZERO
+    var nearest_label: String = ""
+
+    if building_system != null:
+        for tile in building_system.placed_blocks:
+            var block_id: StringName = building_system.block_at(tile)
+            if block_id != &"door_wood" and block_id != &"workbench" and block_id != &"furnace":
+                continue
+            var block_position: Vector2 = Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            var block_distance: float = player_position.distance_to(block_position)
+            if block_distance < nearest_distance:
+                nearest_distance = block_distance
+                nearest_position = block_position
+                nearest_label = "USAR"
+
+    if adventure_system != null:
+        for hostile in adventure_system.hostiles:
+            var hostile_position: Vector2 = hostile.get("position", Vector2.ZERO)
+            var hostile_distance: float = player_position.distance_to(hostile_position)
+            if hostile_distance < nearest_distance:
+                nearest_distance = hostile_distance
+                nearest_position = hostile_position
+                nearest_label = "ATACAR"
+
+    if animal_system != null:
+        for animal in animal_system.animals:
+            if int(animal.get("products_ready", 0)) <= 0:
+                continue
+            var animal_position: Vector2 = animal.get("position", Vector2.ZERO)
+            var animal_distance: float = player_position.distance_to(animal_position)
+            if animal_distance < nearest_distance:
+                nearest_distance = animal_distance
+                nearest_position = animal_position
+                nearest_label = "PEGAR"
+
+    for drop in wood_drops:
+        var drop_distance: float = player_position.distance_to(drop)
+        if drop_distance < nearest_distance:
+            nearest_distance = drop_distance
+            nearest_position = drop
+            nearest_label = "PEGAR"
+    for drop in stone_drops:
+        var drop_distance: float = player_position.distance_to(drop)
+        if drop_distance < nearest_distance:
+            nearest_distance = drop_distance
+            nearest_position = drop
+            nearest_label = "PEGAR"
+    for drop in ore_drops:
+        var drop_position: Vector2 = drop.get("position", Vector2.ZERO)
+        var drop_distance: float = player_position.distance_to(drop_position)
+        if drop_distance < nearest_distance:
+            nearest_distance = drop_distance
+            nearest_position = drop_position
+            nearest_label = "PEGAR"
+
+    interaction_hint_position = nearest_position
+    interaction_hint_label = nearest_label
+
+
+func _draw_interaction_hint() -> void:
+    if interaction_hint_label.is_empty():
+        return
+    var pulse: float = 0.5 + sin(float(Time.get_ticks_msec()) * 0.006) * 0.12
+    draw_arc(interaction_hint_position + Vector2(0.0, 8.0), 22.0 + pulse * 3.0, 0.0, TAU, 32, Color("#f1d9a0", 0.72), 2.0, true)
+    draw_string(
+        ThemeDB.fallback_font,
+        interaction_hint_position + Vector2(-28.0, -31.0),
+        interaction_hint_label,
+        HORIZONTAL_ALIGNMENT_CENTER,
+        56.0,
+        11,
+        Color("#fff0c8")
+    )
+
+
+func _spawn_feedback_particles(center: Vector2, particle_color: Color, amount: int = 5, speed: float = 55.0) -> void:
+    for particle_index in range(amount):
+        var angle: float = rng.randf_range(0.0, TAU)
+        var velocity: Vector2 = Vector2.from_angle(angle) * rng.randf_range(speed * 0.30, speed)
+        var lifetime: float = rng.randf_range(0.18, 0.38)
+        feedback_particles.append({
+            "position": center,
+            "velocity": velocity,
+            "life": lifetime,
+            "max_life": lifetime,
+            "color": particle_color,
+            "radius": rng.randf_range(1.4, 3.1)
+        })
+
+
+func _update_feedback_particles(delta: float) -> void:
+    for index in range(feedback_particles.size() - 1, -1, -1):
+        var particle: Dictionary = feedback_particles[index]
+        var life: float = float(particle.get("life", 0.0)) - delta
+        if life <= 0.0:
+            feedback_particles.remove_at(index)
+            continue
+        var particle_position: Vector2 = particle.get("position", Vector2.ZERO)
+        var particle_velocity: Vector2 = particle.get("velocity", Vector2.ZERO)
+        particle["position"] = particle_position + particle_velocity * delta
+        particle["velocity"] = particle_velocity.move_toward(Vector2.ZERO, 90.0 * delta) + Vector2(0.0, -12.0 * delta)
+        particle["life"] = life
+        feedback_particles[index] = particle
+
+
+func _draw_feedback_particles() -> void:
+    for particle in feedback_particles:
+        var life: float = float(particle.get("life", 0.0))
+        var max_life: float = maxf(float(particle.get("max_life", 0.1)), 0.01)
+        var particle_color: Color = particle.get("color", Color.WHITE)
+        var particle_position: Vector2 = particle.get("position", Vector2.ZERO)
+        var particle_radius: float = float(particle.get("radius", 2.0)) * (0.55 + life / max_life * 0.45)
+        particle_color.a *= clampf(life / max_life, 0.0, 1.0)
+        draw_circle(particle_position, particle_radius, particle_color)
 
 
 func _day_phase_name() -> String:

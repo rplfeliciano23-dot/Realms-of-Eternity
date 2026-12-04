@@ -6,6 +6,7 @@ signal block_changed(tile: Vector2i)
 
 var placed_blocks: Dictionary = {}
 var blueprints: Dictionary = {}
+var open_doors: Dictionary = {}
 
 func plan(block_id: StringName, tile: Vector2i) -> bool:
     if WFContentCatalog.block(block_id).is_empty() or placed_blocks.has(tile) or blueprints.has(tile):
@@ -62,6 +63,22 @@ func remove(tile: Vector2i, bag: Inventory) -> bool:
     if drop_id != &"" and bag.add(drop_id, 1) < 1:
         return false
     placed_blocks.erase(tile)
+    open_doors.erase(tile)
+    block_changed.emit(tile)
+    return true
+
+
+func is_door_open(tile: Vector2i) -> bool:
+    return block_at(tile) == &"door_wood" and bool(open_doors.get(tile, false))
+
+
+func toggle_door(tile: Vector2i) -> bool:
+    if block_at(tile) != &"door_wood":
+        return false
+    if is_door_open(tile):
+        open_doors.erase(tile)
+    else:
+        open_doors[tile] = true
     block_changed.emit(tile)
     return true
 
@@ -75,11 +92,16 @@ func to_save() -> Dictionary:
     var saved_blueprints: Array[Dictionary] = []
     for tile in blueprints:
         saved_blueprints.append({"tile": [tile.x, tile.y], "block_id": String(blueprints[tile])})
-    return {"blocks": saved, "blueprints": saved_blueprints}
+    var saved_open_doors: Array = []
+    for tile in open_doors:
+        if block_at(tile) == &"door_wood":
+            saved_open_doors.append([tile.x, tile.y])
+    return {"blocks": saved, "blueprints": saved_blueprints, "doors_open": saved_open_doors}
 
 func load_save(data: Dictionary) -> void:
     placed_blocks.clear()
     blueprints.clear()
+    open_doors.clear()
     for value in data.get("blocks", []):
         if not value is Dictionary:
             continue
@@ -100,3 +122,8 @@ func load_save(data: Dictionary) -> void:
         var block_id := StringName(str(value.get("block_id", "")))
         if not WFContentCatalog.block(block_id).is_empty() and not placed_blocks.has(tile):
             blueprints[tile] = block_id
+    for door_value in data.get("doors_open", []):
+        if door_value is Array and door_value.size() >= 2:
+            var door_tile: Vector2i = Vector2i(int(door_value[0]), int(door_value[1]))
+            if block_at(door_tile) == &"door_wood":
+                open_doors[door_tile] = true
