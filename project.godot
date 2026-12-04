@@ -23,6 +23,7 @@ environment/defaults/default_clear_color=Color(0.25, 0.38, 0.22, 1)
 
 [autoload]
 PipaloLite="*res://addons/pipalo_lite/pipalo_device.gd"
+GeminiNPC="*res://scripts/ai/gemini_npc_test.gd"
 
 [input]
 move_left={
