@@ -44,3 +44,21 @@ A verificacao da licenca nao substitui a verificacao visual. Os arquivos de imag
 - A animação direcional atual do jogador e o desenho da fauna foram mantidos nesta etapa para não perder movimento e orientação. O sprite de explorador do atlas fica disponível como referência visual para a futura spritesheet direcional.
 - O módulo isolado `handpainted_prop.gd` e sua cena de prévia continuam disponíveis para comparar as duas abordagens de arte.
 - Esta integração precisa ser confirmada no Godot 4.7.2 e no Android; o commit não equivale a um teste visual no dispositivo.
+
+
+## Direção visual mista escolhida — opção 7
+
+A identidade visual passa a combinar:
+- Base HD hand-painted com formas orgânicas e paleta natural.
+- Profundidade 2.5D por sombras de contato, volumes, oclusão e ordenação Y, mantendo o mundo top-down 2D.
+- Acabamento estilizado e legível em telas móveis; sem pixel art e sem converter a física para 3D.
+- Textura pictórica discreta no terreno, com manchas de luz/sombra e pinceladas determinísticas por chunk.
+
+### Primeira integração da direção mista
+- O passe pictórico do chão é desenhado em cada chunk após a textura-base e antes dos detalhes/objetos.
+- As posições são geradas com semente derivada das coordenadas do chunk, evitando cintilação ou mudanças entre frames.
+- As cores variam por bioma (floresta, deserto/praia, neve, pântano e oceano).
+- O passe usa formas e linhas leves, sem shaders, imagens extras ou conversão 3D.
+- A movimentação, colisões, coleta, construção, salvamento e controles permanecem inalterados.
+
+Esta é a primeira camada de integração da opção 7, não a substituição completa de todos os sprites. Personagens, fauna, construções e animações receberão acabamento consistente nas próximas etapas, com validação visual no Godot/Android.
