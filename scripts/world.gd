@@ -1295,7 +1295,7 @@ func _draw_farm_plot(plot_draw_position: Vector2, plot_id: int) -> void:
     var plot: Dictionary = farming_system.plots[plot_id]
     var rect := Rect2(plot_draw_position + Vector2(-19, -12), Vector2(38, 24))
     draw_rect(rect, Color("#59402b"))
-    draw_rect(Rect2(rect.plot_draw_position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#765338"))
+    draw_rect(Rect2(rect.position + Vector2(2, 2), rect.size - Vector2(4, 4)), Color("#765338"))
     var crop_id := StringName(str(plot.get("crop_id", "")))
     if crop_id == &"":
         return
