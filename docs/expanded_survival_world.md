@@ -54,7 +54,9 @@ A hidrografia inclui uma curva de rio e um curso de riacho gerados por funções
 
 ## Estado honesto da integração
 
-A primeira integração jogável de agricultura agora está conectada ao mundo 2D: o botão FAZENDA cria um canteiro e planta cenoura usando sementes iniciais; o mesmo botão rega o canteiro mais próximo; PEGAR colhe quando a cultura amadurece; os canteiros e o inventário agrícola são desenhados e salvos no arquivo local. O crescimento avança na virada do dia do protótipo. Os módulos de animais, construção e cozinha continuam como lógica reutilizável ainda não conectada aos controles principais. Ainda faltam sprites finais, animações, estruturas completas, pontes, cavernas e estações do ano.
+A integração jogável de agricultura está conectada ao mundo 2D: FAZENDA cria um canteiro e planta cenoura usando sementes iniciais; o mesmo botão rega o canteiro mais próximo; PEGAR colhe quando a cultura amadurece; os canteiros e o inventário agrícola são desenhados e salvos no arquivo local. O crescimento avança na virada do dia do protótipo.
+
+A criação de animais também tem sua primeira ligação com o mundo: galinha, vaca e porco aparecem perto do ponto inicial; ANIMAL alimenta e, no segundo toque, fornece água ao animal próximo; PEGAR recolhe ovos ou leite quando estiverem prontos; ATACAR permite o abate não gráfico e adiciona carne e subprodutos à mochila. O estado dos animais e seus produtos é salvo. Galinhas e vacas precisam atingir maturidade e receber cuidados em cada dia para produzir; o porco fornece carne e couro no abate. Ainda faltam sprites finais, animações, estruturas completas, pontes, cavernas e estações do ano.
 
 ## Ordem de integração recomendada
 
