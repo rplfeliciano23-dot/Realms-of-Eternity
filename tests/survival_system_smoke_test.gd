@@ -61,6 +61,7 @@ func _run_tests() -> void:
     restored_buildings.load_save(saved_buildings)
     if not _check(restored_buildings.block_at(shelter_tile) == &"basic_shelter", "persistencia do abrigo"):
         return
+    bag.add(&"wood", 5)
     var blueprint_tile := Vector2i(8, 8)
     if not _check(restored_buildings.plan(&"window_wood", blueprint_tile), "marcar projeto de janela"):
         return

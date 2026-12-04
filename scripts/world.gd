@@ -727,26 +727,6 @@ func _construct_nearest_blueprint() -> void:
         _show_message("Materiais insuficientes: " + str(WFContentCatalog.block(block_id).get("cost", {})))
     queue_redraw()
 
-    if building_system == null or farm_inventory == null:
-        _show_message("Sistema de construção indisponível.")
-        return
-    var build_direction := player_facing.normalized()
-    if build_direction.length_squared() < 0.01:
-        build_direction = Vector2.DOWN
-    var target_position := player_position + build_direction * 96.0
-    var tile := Vector2i(roundi(target_position.x / 48.0), roundi(target_position.y / 48.0))
-    var tile_center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
-    if _is_position_blocked(tile_center):
-        _show_message("Esse terreno está ocupado. Escolha outro local.")
-        return
-    if building_system.place(&"basic_shelter", tile, farm_inventory):
-        wood = farm_inventory.count(&"wood")
-        stone = farm_inventory.count(&"stone")
-        _show_message("Primeiro abrigo construído! Sua moradia agora é sua.")
-        _save_game(false)
-    else:
-        _show_message("Abrigo: precisa de 12 madeiras e 4 pedras. Colete e tente novamente.")
-    queue_redraw()
 
 
 func _farm_action() -> void:
