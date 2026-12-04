@@ -104,7 +104,46 @@ func _run_tests() -> void:
     if not _check(WFContentCatalog.biomes().size() >= 10, "catalogo de biomas"):
         return
 
-    print("WILD FRONTIER 2D: smoke tests dos sistemas de sobrevivencia passaram.")
+    var adventure := WFAdventureSystem.new(12345)
+    var hostile_id: int = adventure.add_enemy(&"forest_slime", Vector2(24.0, 0.0))
+    if not _check(hostile_id > 0, "criar criatura hostil"):
+        return
+    var combat_result: Dictionary = adventure.attack_nearest(Vector2.ZERO, 64.0, 40)
+    if not _check(bool(combat_result.get("defeated", false)), "derrotar criatura hostil"):
+        return
+    if not _check(StringName(str(combat_result.get("drop_id", ""))) == &"gel", "recompensa da criatura"):
+        return
+
+    var damage_test := WFAdventureSystem.new(54321)
+    damage_test.add_enemy(&"forest_slime", Vector2(25.0, 0.0))
+    var starting_health: float = damage_test.player_health
+    damage_test.update(0.2, Vector2.ZERO, true, "forest")
+    if not _check(damage_test.player_health < starting_health, "criatura causa dano ao jogador"):
+        return
+    var saved_adventure: Dictionary = damage_test.to_save()
+    var restored_adventure := WFAdventureSystem.new(54321)
+    restored_adventure.load_save(saved_adventure)
+    if not _check(is_equal_approx(restored_adventure.player_health, damage_test.player_health), "salvar vida do jogador"):
+        return
+    if not _check(restored_adventure.hostiles.size() == damage_test.hostiles.size(), "salvar criaturas no mundo"):
+        return
+
+    var found_ore: bool = false
+    for x in range(-12, 13):
+        for y in range(-12, 13):
+            var ore_chunk: Dictionary = chunk_generator.generate_chunk(x, y, 27491)
+            if not ore_chunk.get("ores", []).is_empty():
+                found_ore = true
+                break
+        if found_ore:
+            break
+    if not _check(found_ore, "geração de veios minerais por bioma"):
+        return
+    var progression_recipes: Dictionary = WFContentCatalog.crafting_recipes()
+    if not _check(progression_recipes.has(&"copper_ingot") and progression_recipes.has(&"gold_sword"), "receitas de mineração e armas"):
+        return
+
+    print("WILD FRONTIER 2D: smoke tests de sobrevivência e progressão passaram.")
     quit(0)
 
 func _check(condition: bool, label: String) -> bool:

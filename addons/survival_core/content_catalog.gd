@@ -98,7 +98,12 @@ const ITEMS := {
     &"oven": {"name": "Forno", "category": "station", "stack": 10},
     &"smoker": {"name": "Defumador", "category": "station", "stack": 10},
     &"mill": {"name": "Moinho", "category": "station", "stack": 10},
-    &"bucket": {"name": "Balde", "category": "tool", "stack": 1}
+    &"bucket": {"name": "Balde", "category": "tool", "stack": 1},
+    &"wooden_spear": {"name": "Lança de madeira", "category": "weapon", "stack": 1},
+    &"copper_sword": {"name": "Espada de cobre", "category": "weapon", "stack": 1},
+    &"iron_sword": {"name": "Espada de ferro", "category": "weapon", "stack": 1},
+    &"gold_sword": {"name": "Espada de ouro", "category": "weapon", "stack": 1},
+    &"gel": {"name": "Gel de criatura", "category": "material", "stack": 99}
 }
 
 const BLOCKS := {
@@ -129,7 +134,9 @@ const BLOCKS := {
     &"stone_wall": {"name": "Muralha de pedra", "category": "building", "cost": {&"stone": 3}, "drop": &"stone"},
     &"wood_floor": {"name": "Piso de madeira", "category": "building", "cost": {&"wood": 1}, "drop": &"wood"},
     &"wood_door": {"name": "Porta de madeira", "category": "building", "cost": {&"wood": 4}, "drop": &"wood"},
-    &"wood_roof": {"name": "Telhado de madeira", "category": "building", "cost": {&"wood": 3}, "drop": &"wood"}
+    &"wood_roof": {"name": "Telhado de madeira", "category": "building", "cost": {&"wood": 3}, "drop": &"wood"},
+    &"workbench": {"name": "Bancada de trabalho", "category": "station", "cost": {&"wood": 8}, "drop": &"workbench"},
+    &"furnace": {"name": "Fornalha", "category": "station", "cost": {&"stone": 12, &"wood": 4}, "drop": &"furnace"}
 }
 
 const CROPS := {
@@ -188,7 +195,14 @@ const CRAFTING_RECIPES := {
     &"oven": {"ingredients": {&"stone": 8, &"brick": 4}, "amount": 1, "station": "workbench"},
     &"smoker": {"ingredients": {&"wood": 10, &"stone": 6}, "amount": 1, "station": "workbench"},
     &"mill": {"ingredients": {&"wood": 8, &"stone": 4}, "amount": 1, "station": "workbench"},
-    &"bucket": {"ingredients": {&"iron_ingot": 3}, "amount": 1, "station": "workbench"}
+    &"bucket": {"ingredients": {&"iron_ingot": 3}, "amount": 1, "station": "workbench"},
+    &"copper_ingot": {"ingredients": {&"copper_ore": 3}, "amount": 1, "station": "furnace"},
+    &"iron_ingot": {"ingredients": {&"iron_ore": 3}, "amount": 1, "station": "furnace"},
+    &"silver_ingot": {"ingredients": {&"silver_ore": 3}, "amount": 1, "station": "furnace"},
+    &"gold_ingot": {"ingredients": {&"gold_ore": 3}, "amount": 1, "station": "furnace"},
+    &"copper_sword": {"ingredients": {&"copper_ingot": 5, &"wood": 2}, "amount": 1, "station": "workbench"},
+    &"iron_sword": {"ingredients": {&"iron_ingot": 5, &"wood": 2}, "amount": 1, "station": "workbench"},
+    &"gold_sword": {"ingredients": {&"gold_ingot": 5, &"wood": 2}, "amount": 1, "station": "workbench"}
 }
 
 const COOKING_RECIPES := {

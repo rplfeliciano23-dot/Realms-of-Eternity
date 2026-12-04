@@ -83,12 +83,41 @@ func generate_chunk(chunk_x: int, chunk_y: int, world_seed: int) -> Dictionary:
     for i in range(detail_count):
         ground_details.append(_random_point(rng, origin, 8.0))
 
+    # Veios minerais determinísticos, definidos pela região e pelo bioma.
+    var ore_veins: Array[Dictionary] = []
+    var ore_pool: Array[StringName] = []
+    var ore_count: int = 0
+    match biome:
+        "mountain":
+            ore_pool = [&"copper_ore", &"iron_ore", &"silver_ore", &"gold_ore"]
+            ore_count = 10
+        "snow":
+            ore_pool = [&"iron_ore", &"silver_ore"]
+            ore_count = 6
+        "desert":
+            ore_pool = [&"copper_ore"]
+            ore_count = 5
+        "jungle":
+            ore_pool = [&"copper_ore"]
+            ore_count = 3
+        "forest", "plains":
+            ore_pool = [&"copper_ore"]
+            ore_count = 2
+    for i in range(ore_count):
+        var ore_id: StringName = ore_pool[rng.randi_range(0, ore_pool.size() - 1)]
+        ore_veins.append({
+            "position": _random_point(rng, origin, 48.0),
+            "ore": String(ore_id),
+            "amount": rng.randi_range(2, 4)
+        })
+
     return {
         "coord": Vector2i(chunk_x, chunk_y),
         "biome": biome,
         "origin": origin,
         "trees": trees,
         "rocks": rocks,
+        "ores": ore_veins,
         "bushes": bushes,
         "ponds": ponds,
         "loose_sticks": loose_sticks,
