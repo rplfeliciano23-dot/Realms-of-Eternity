@@ -713,7 +713,7 @@ func _handle_build_menu_touch(pos: Vector2) -> void:
 func _construct_nearest_blueprint() -> void:
     if building_system == null or farm_inventory == null:
         return
-    var tile := building_system.nearest_blueprint(player_position, 120.0)
+    var tile: Vector2i = building_system.nearest_blueprint(player_position, 120.0)
     if tile.x == 2147483647:
         _show_message("Nenhum projeto próximo. Marque peças no terreno primeiro.")
         return
