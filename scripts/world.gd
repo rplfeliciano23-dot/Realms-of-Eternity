@@ -2008,7 +2008,6 @@ func _draw_animal(p: Vector2, animal: Dictionary) -> void:
 
 func _draw_player(p: Vector2) -> void:
     # A animação acompanha a velocidade real: começa e termina sem cortes bruscos.
-    var moving := player_walk_blend > 0.035
     var gait := sin(player_walk_phase) * player_walk_blend
     var opposite_gait := sin(player_walk_phase + PI) * player_walk_blend
     var facing := player_visual_facing.normalized()
