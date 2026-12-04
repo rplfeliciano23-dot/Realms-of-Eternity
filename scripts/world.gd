@@ -19,7 +19,11 @@ const PLAYER_DECELERATION := 980.0
 const JOY_CENTER := Vector2(105.0, 425.0)
 const JOY_RADIUS := 62.0
 const COLLECT_CENTER := Vector2(850.0, 425.0)
-const INVENTORY_CENTER := Vector2(850.0, 95.0)
+const INVENTORY_CENTER := Vector2(850.0, 135.0)
+const COLLECT_CENTER := Vector2(850.0, 225.0)
+const ATTACK_CENTER := Vector2(850.0, 315.0)
+const CRAFT_CENTER := Vector2(850.0, 405.0)
+const ACTION_RADIUS := 38.0
 const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 260.0)
 const INTERACTION_RANGE := 82.0
 
@@ -37,6 +41,8 @@ var joystick_finger := -1
 var joystick_active := false
 var wood := 0
 var stone := 0
+var berries := 0
+var meat := 0
 var day_clock := 0.30
 var day_number := 1
 var hunger := 100.0
@@ -161,28 +167,14 @@ func _is_position_blocked(candidate: Vector2) -> bool:
     return false
 
 func _input(event: InputEvent) -> void:
-    if event is InputEventScreenTouch:
+    if event is InputEventScreenTouch and event.pressed:
         var local_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        if event.pressed:
-            if inventory_open:
-                if local_pos.distance_to(INVENTORY_CENTER) <= 48.0 or Rect2(620.0, 145.0, 78.0, 52.0).has_point(local_pos) or not INVENTORY_PANEL.has_point(local_pos):
-                    inventory_open = false
-                    queue_redraw()
-                return
-            if local_pos.distance_to(INVENTORY_CENTER) <= 48.0:
-                inventory_open = true
-                queue_redraw()
-            elif local_pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
-                joystick_finger = event.index
-                joystick_active = true
-                _update_joystick(local_pos)
-            elif local_pos.distance_to(COLLECT_CENTER) <= 70.0:
-                _collect_nearest()
-            elif local_pos.distance_to(Vector2(850, 315)) <= 48.0:
-                _craft_campfire()
-            elif local_pos.distance_to(Vector2(850, 205)) <= 48.0:
-                _save_game()
-        elif event.index == joystick_finger:
+        _handle_action_touch(local_pos)
+    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
+        var mouse_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
+        _handle_action_touch(mouse_pos)
+    elif event is InputEventScreenTouch and not event.pressed:
+        if event.index == joystick_finger:
             joystick_finger = -1
             joystick_active = false
             joystick_vector = Vector2.ZERO
@@ -190,21 +182,31 @@ func _input(event: InputEvent) -> void:
     elif event is InputEventScreenDrag and event.index == joystick_finger:
         var local_drag: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
         _update_joystick(local_drag)
-    elif event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT and event.pressed:
-        var mouse_pos: Vector2 = get_global_transform_with_canvas().affine_inverse() * event.position
-        if inventory_open:
-            if mouse_pos.distance_to(INVENTORY_CENTER) <= 48.0 or Rect2(620.0, 145.0, 78.0, 52.0).has_point(mouse_pos) or not INVENTORY_PANEL.has_point(mouse_pos):
-                inventory_open = false
-                queue_redraw()
-        elif mouse_pos.distance_to(INVENTORY_CENTER) <= 48.0:
-            inventory_open = true
+
+
+func _handle_action_touch(pos: Vector2) -> void:
+    if inventory_open:
+        if not INVENTORY_PANEL.has_point(pos) or Rect2(620.0, 145.0, 78.0, 52.0).has_point(pos):
+            inventory_open = false
             queue_redraw()
-        elif mouse_pos.distance_to(COLLECT_CENTER) <= 70.0:
-            _collect_nearest()
-        elif mouse_pos.distance_to(Vector2(850, 315)) <= 48.0:
-            _craft_campfire()
-        elif mouse_pos.distance_to(Vector2(850, 205)) <= 48.0:
-            _save_game()
+        return
+
+    if pos.distance_to(INVENTORY_CENTER) <= ACTION_RADIUS:
+        inventory_open = true
+        queue_redraw()
+    elif pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
+        _collect_nearest()
+    elif pos.distance_to(ATTACK_CENTER) <= ACTION_RADIUS:
+        _attack_nearest_animal()
+    elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
+        _craft_campfire()
+    elif pos.distance_to(JOY_CENTER) <= 100.0 and joystick_finger == -1:
+        # O joystick aceita toque somente fora dos quatro botoes de acao.
+        joystick_active = true
+        joystick_vector = Vector2.ZERO
+        _update_joystick(pos)
+    else:
+        queue_redraw()
 
 func _update_joystick(pos: Vector2) -> void:
     var offset := pos - JOY_CENTER
@@ -258,6 +260,19 @@ func _collect_nearest() -> void:
                 target_index = i
                 target_chunk = coord
 
+    # Arbustos frutiferos dos chunks podem ser colhidos para obter alimento.
+    for coord in loaded_chunks.keys():
+        var bush_chunk: Dictionary = loaded_chunks[coord]
+        for i in range(bush_chunk["bushes"].size()):
+            var bush_position: Vector2 = bush_chunk["bushes"][i]
+            var bush_distance := player_position.distance_to(bush_position)
+            if bush_distance < nearest_distance:
+                nearest_distance = bush_distance
+                target_kind = "chunk_bush"
+                target_position = bush_position
+                target_index = i
+                target_chunk = coord
+
     if nearest_distance > INTERACTION_RANGE or target_kind == "":
         _show_message("Chegue mais perto de um recurso.")
         return
@@ -279,13 +294,20 @@ func _collect_nearest() -> void:
             rock_chunk_data["rocks"].remove_at(target_index)
             loaded_chunks[target_chunk] = rock_chunk_data
             stone += 2
+        "chunk_bush":
+            var bush_data: Dictionary = loaded_chunks[target_chunk]
+            bush_data["bushes"].remove_at(target_index)
+            loaded_chunks[target_chunk] = bush_data
+            berries += 3
 
-    if target_kind.ends_with("tree"):
-        harvested_chunk_positions.append(target_position)
-        _show_message("+3 madeira")
-    else:
-        harvested_chunk_positions.append(target_position)
-        _show_message("+2 pedra")
+    harvested_chunk_positions.append(target_position)
+    match target_kind:
+        "legacy_tree", "chunk_tree":
+            _show_message("+3 madeira")
+        "legacy_rock", "chunk_rock":
+            _show_message("+2 pedra")
+        "chunk_bush":
+            _show_message("+3 frutas")
     _save_game(false)
     queue_redraw()
 
@@ -300,6 +322,29 @@ func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
         if chunk["bushes"].has(p):
             chunk["bushes"].erase(p)
     return chunk
+
+func _attack_nearest_animal() -> void:
+    var nearest_index := -1
+    var nearest_distance := INF
+    for i in range(animals.size()):
+        var animal_position: Vector2 = animals[i]["position"]
+        var distance := player_position.distance_to(animal_position)
+        if distance < nearest_distance:
+            nearest_distance = distance
+            nearest_index = i
+
+    if nearest_index == -1 or nearest_distance > INTERACTION_RANGE + 18.0:
+        _show_message("Chegue perto de um animal para atacar.")
+        return
+
+    var hunted: Dictionary = animals[nearest_index]
+    var species := String(hunted.get("species", "animal"))
+    animals.remove_at(nearest_index)
+    meat += 2 if species == "deer" else 1
+    _show_message("Caca concluida! Carne +" + str(2 if species == "deer" else 1))
+    _save_game(false)
+    queue_redraw()
+
 
 func _craft_campfire() -> void:
     if wood >= 5 and stone >= 3:
@@ -316,6 +361,8 @@ func _save_game(show_feedback: bool = true) -> void:
     var data := {
         "wood": wood,
         "stone": stone,
+        "berries": berries,
+        "meat": meat,
         "player_x": player_position.x,
         "player_y": player_position.y,
         "hunger": hunger,
@@ -364,6 +411,8 @@ func _load_game() -> void:
     if parsed is Dictionary:
         wood = int(parsed.get("wood", 0))
         stone = int(parsed.get("stone", 0))
+        berries = int(parsed.get("berries", 0))
+        meat = int(parsed.get("meat", 0))
         player_position = Vector2(float(parsed.get("player_x", 480.0)), float(parsed.get("player_y", 255.0)))
         hunger = clampf(float(parsed.get("hunger", 100.0)), 0.0, 100.0)
         thirst = clampf(float(parsed.get("thirst", 100.0)), 0.0, 100.0)
@@ -544,15 +593,18 @@ func _draw_inventory_panel() -> void:
     draw_circle(Vector2(310, 319), 13, Color("#9aa39a"))
     draw_string(ThemeDB.fallback_font, Vector2(340, 325), "PEDRA", HORIZONTAL_ALIGNMENT_LEFT, -1, 19, Color("#f4e8c9"))
     draw_string(ThemeDB.fallback_font, Vector2(625, 325), str(stone), HORIZONTAL_ALIGNMENT_RIGHT, -1, 22, Color("#d4ddd0"))
+    draw_circle(Vector2(310, 365), 10, Color("#d65b4c"))
+    draw_string(ThemeDB.fallback_font, Vector2(340, 371), "FRUTAS / CARNE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
+    draw_string(ThemeDB.fallback_font, Vector2(625, 371), str(berries) + " / " + str(meat), HORIZONTAL_ALIGNMENT_RIGHT, -1, 18, Color("#f2d39b"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(640, 178), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
     draw_string(ThemeDB.fallback_font, Vector2(285, 370), "Toque fora do painel ou em FECHAR para voltar.", HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#c4cfb8"))
 
 func _draw_action_button(center: Vector2, caption: String) -> void:
-    draw_circle(center, 43, Color(0.12, 0.18, 0.12, 0.78))
-    draw_arc(center, 43, 0.0, TAU, 48, Color("#f1e8c9"), 3.0)
-    draw_string(ThemeDB.fallback_font, center + Vector2(-31, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#fff4d7"))
+    draw_circle(center, ACTION_RADIUS, Color(0.07, 0.12, 0.08, 0.88))
+    draw_arc(center, ACTION_RADIUS, 0.0, TAU, 48, Color("#e8d7ad"), 2.5)
+    draw_string(ThemeDB.fallback_font, center + Vector2(-29, 5), caption, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color("#fff4d7"))
 
 func _update_animals(delta: float) -> bool:
     var changed := false
@@ -738,6 +790,10 @@ func _draw_player(p: Vector2) -> void:
             draw_circle(p + Vector2(-3, -29), 1.1, Color("#30251f"))
 
 func _draw_touch_controls() -> void:
+    _draw_action_button(INVENTORY_CENTER, "BOLSA")
+    _draw_action_button(COLLECT_CENTER, "PEGAR")
+    _draw_action_button(ATTACK_CENTER, "ATACAR")
+    _draw_action_button(CRAFT_CENTER, "CRIAR")
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
     draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
     var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
