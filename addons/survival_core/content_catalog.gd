@@ -119,6 +119,7 @@ const BLOCKS := {
     &"limestone_block": {"name": "Bloco de calcario", "category": "stone", "cost": {&"limestone": 2}, "drop": &"limestone"},
     &"brick_block": {"name": "Parede de tijolos", "category": "building", "cost": {&"brick": 2}, "drop": &"brick"},
     &"glass_block": {"name": "Bloco de vidro", "category": "building", "cost": {&"glass": 2}, "drop": &"glass"},
+    &"basic_shelter": {"name": "Abrigo de madeira", "category": "building", "cost": {&"wood": 12, &"stone": 4}, "drop": &"wood"},
     &"fence": {"name": "Cerca de madeira", "category": "building", "cost": {&"wood": 2}, "drop": &"wood"},
     &"stone_wall": {"name": "Muralha de pedra", "category": "building", "cost": {&"stone": 3}, "drop": &"stone"},
     &"wood_floor": {"name": "Piso de madeira", "category": "building", "cost": {&"wood": 1}, "drop": &"wood"},

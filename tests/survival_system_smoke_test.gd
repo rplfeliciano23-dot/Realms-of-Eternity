@@ -48,6 +48,19 @@ func _run_tests() -> void:
         return
     if not _check(building_system.remove(Vector2i(4, 4), bag), "remocao de cerca"):
         return
+    bag.add(&"wood", 12)
+    bag.add(&"stone", 4)
+    var shelter_system := WFBuildingSystem.new()
+    var shelter_tile := Vector2i(7, 8)
+    if not _check(shelter_system.place(&"basic_shelter", shelter_tile, bag), "construcao do primeiro abrigo"):
+        return
+    if not _check(shelter_system.block_at(shelter_tile) == &"basic_shelter", "abrigo registrado no mundo"):
+        return
+    var saved_buildings := shelter_system.to_save()
+    var restored_buildings := WFBuildingSystem.new()
+    restored_buildings.load_save(saved_buildings)
+    if not _check(restored_buildings.block_at(shelter_tile) == &"basic_shelter", "persistencia do abrigo"):
+        return
 
     var cooking_system := WFCookingSystem.new()
     if not _check(cooking_system.cook(&"cooked_chicken", bag, &"campfire"), "cozinhar frango"):
