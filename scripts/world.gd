@@ -5,6 +5,7 @@ const GROUND_TILE_TEXTURE: Texture2D = preload("res://art/hd/grass_tile.svg")
 const HD_ATLAS: Texture2D = preload("res://art/hd/wild_frontier_atlas.svg")
 const FARMING_SCRIPT = preload("res://scripts/systems/farming_system.gd")
 const ANIMAL_SCRIPT = preload("res://scripts/systems/animal_system.gd")
+const BUILDING_SCRIPT = preload("res://scripts/systems/building_system.gd")
 const INVENTORY_SCRIPT = preload("res://addons/survival_core/inventory.gd")
 const ATLAS_CELL := 256.0
 
@@ -27,6 +28,7 @@ const ATTACK_CENTER := Vector2(850.0, 315.0)
 const CRAFT_CENTER := Vector2(850.0, 405.0)
 const FARM_CENTER := Vector2(735.0, 405.0)
 const ANIMAL_CENTER := Vector2(735.0, 315.0)
+const BUILD_CENTER := Vector2(735.0, 225.0)
 const ACTION_RADIUS := 38.0
 const INVENTORY_PANEL := Rect2(250.0, 140.0, 460.0, 300.0)
 const INTERACTION_RANGE := 82.0
@@ -66,6 +68,7 @@ var inventory_open := false
 var farming_system: Variant
 var farm_inventory: Variant
 var animal_system: Variant
+var building_system: Variant
 
 var harvest_trees: Array[Vector2] = [
     Vector2(255, 220), Vector2(585, 165), Vector2(900, 75)
@@ -189,6 +192,11 @@ func _is_position_blocked(candidate: Vector2) -> bool:
     for p in harvest_rocks:
         if candidate.distance_to(p) < PLAYER_RADIUS + 20.0:
             return true
+    if building_system != null:
+        for tile in building_system.placed_blocks:
+            var shelter_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            if candidate.distance_to(shelter_position) < PLAYER_RADIUS + 32.0:
+                return true
     return false
 
 func _input(event: InputEvent) -> void:
@@ -232,6 +240,8 @@ func _handle_action_touch(pos: Vector2) -> void:
         _craft_campfire()
     elif pos.distance_to(ANIMAL_CENTER) <= ACTION_RADIUS:
         _farm_animal_action()
+    elif pos.distance_to(BUILD_CENTER) <= ACTION_RADIUS:
+        _build_shelter()
     elif pos.distance_to(FARM_CENTER) <= ACTION_RADIUS:
         _farm_action()
     else:
@@ -316,10 +326,12 @@ func _collect_nearest() -> void:
         "wood_drop":
             wood_drops.remove_at(target_index)
             wood += 3
+            farm_inventory.add(&"wood", 3)
             _show_message("Troncos coletados: +3 madeira")
         "stone_drop":
             stone_drops.remove_at(target_index)
             stone += 2
+            farm_inventory.add(&"stone", 2)
             _show_message("Fragmentos coletados: +2 pedra")
         "loose_stick":
             var collected_stick_chunk: Dictionary = loaded_chunks[target_chunk]
@@ -333,6 +345,8 @@ func _collect_nearest() -> void:
             collected_stone_chunk["loose_stones"].remove_at(target_index)
             loaded_chunks[target_chunk] = collected_stone_chunk
             loose_stones += 1
+            farm_inventory.add(&"stone", 1)
+            stone = farm_inventory.count(&"stone")
             harvested_chunk_positions.append(target_position)
             _show_message("Pedrinha coletada!")
         "chunk_bush":
@@ -515,6 +529,7 @@ func _save_game(show_feedback: bool = true) -> void:
         "farm_inventory": farm_inventory.to_save() if farm_inventory != null else {},
         "farming": farming_system.to_save() if farming_system != null else {},
         "farm_animals": animal_system.to_save() if animal_system != null else {},
+        "buildings": building_system.to_save() if building_system != null else {},
         "berries": berries,
         "meat": meat,
         "sticks": sticks,
@@ -594,11 +609,22 @@ func _load_game() -> void:
             farming_system.load_save(parsed.get("farming", {}))
         if animal_system != null and parsed.has("farm_animals"):
             animal_system.load_save(parsed.get("farm_animals", {}))
+        if building_system != null and parsed.has("buildings"):
+            building_system.load_save(parsed.get("buildings", {}))
+        if farm_inventory != null:
+            if farm_inventory.count(&"wood") < wood:
+                farm_inventory.add(&"wood", wood - farm_inventory.count(&"wood"))
+            if farm_inventory.count(&"stone") < stone:
+                farm_inventory.add(&"stone", stone - farm_inventory.count(&"stone"))
+            wood = farm_inventory.count(&"wood")
+            stone = farm_inventory.count(&"stone")
 
 func _setup_farming() -> void:
     farming_system = FARMING_SCRIPT.new()
     farm_inventory = INVENTORY_SCRIPT.new(24, 99)
     # Pequeno kit inicial para ensinar o ciclo de cultivo sem depender de menus externos.
+    farm_inventory.add(&"wood", wood)
+    farm_inventory.add(&"stone", stone)
     farm_inventory.add(&"seed_carrot", 4)
     farm_inventory.add(&"seed_tomato", 2)
     farm_inventory.add(&"seed_wheat", 2)
@@ -606,9 +632,33 @@ func _setup_farming() -> void:
     farm_inventory.add(&"hay", 12)
     farm_inventory.add(&"corn", 8)
     animal_system = ANIMAL_SCRIPT.new()
+    building_system = BUILDING_SCRIPT.new()
     animal_system.add_animal(&"chicken", Vector2(535.0, 275.0))
     animal_system.add_animal(&"cow", Vector2(395.0, 285.0))
     animal_system.add_animal(&"pig", Vector2(480.0, 350.0))
+
+
+func _build_shelter() -> void:
+    if building_system == null or farm_inventory == null:
+        _show_message("Sistema de construção indisponível.")
+        return
+    var build_direction := player_facing.normalized()
+    if build_direction.length_squared() < 0.01:
+        build_direction = Vector2.DOWN
+    var target_position := player_position + build_direction * 96.0
+    var tile := Vector2i(roundi(target_position.x / 48.0), roundi(target_position.y / 48.0))
+    var tile_center := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+    if _is_position_blocked(tile_center):
+        _show_message("Esse terreno está ocupado. Escolha outro local.")
+        return
+    if building_system.place(&"basic_shelter", tile, farm_inventory):
+        wood = farm_inventory.count(&"wood")
+        stone = farm_inventory.count(&"stone")
+        _show_message("Primeiro abrigo construído! Sua moradia agora é sua.")
+        _save_game(false)
+    else:
+        _show_message("Abrigo: precisa de 12 madeiras e 4 pedras. Colete e tente novamente.")
+    queue_redraw()
 
 
 func _farm_action() -> void:
@@ -1006,6 +1056,11 @@ func _draw_sorted_world_objects() -> void:
         if _position_is_visible(p): objects.append({"kind": "wood_drop", "position": p})
     for p in stone_drops:
         if _position_is_visible(p): objects.append({"kind": "stone_drop", "position": p})
+    if building_system != null:
+        for tile in building_system.placed_blocks:
+            var building_position := Vector2(float(tile.x) * 48.0 + 24.0, float(tile.y) * 48.0 + 24.0)
+            if _position_is_visible(building_position):
+                objects.append({"kind": "shelter", "position": building_position})
     for p in campfires:
         if _position_is_visible(p):
             objects.append({"kind": "fire", "position": p})
@@ -1033,6 +1088,8 @@ func _draw_sorted_world_objects() -> void:
                 _draw_rock(p)
             "fire":
                 _draw_campfire(p)
+            "shelter":
+                _draw_basic_shelter(p)
             "animal":
                 _draw_animal(p, item["animal"])
             "player":
@@ -1047,6 +1104,32 @@ func _draw_night_overlay() -> void:
     var darkness := (1.0 - daylight) * 0.62
     if darkness > 0.01:
         draw_rect(Rect2(camera_offset, VIEW_SIZE), Color(0.025, 0.045, 0.12, darkness))
+
+func _draw_basic_shelter(p: Vector2) -> void:
+    paint_oval(Rect2(p + Vector2(-49, 17), Vector2(98, 24)), Color(0.02, 0.04, 0.025, 0.30))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-39, -13), p + Vector2(-31, -43), p + Vector2(0, -61),
+        p + Vector2(34, -42), p + Vector2(40, -12), p + Vector2(29, 10),
+        p + Vector2(-29, 10)
+    ]), Color("#68452f"))
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-31, -13), p + Vector2(-26, -37), p + Vector2(0, -52),
+        p + Vector2(28, -36), p + Vector2(32, -13), p + Vector2(24, 5),
+        p + Vector2(-24, 5)
+    ]), Color("#a87849"))
+    draw_line(p + Vector2(-25, -8), p + Vector2(25, -8), Color("#d4a36c"), 3.0, true)
+    draw_line(p + Vector2(-25, 0), p + Vector2(25, 0), Color("#795033"), 2.0, true)
+    draw_colored_polygon(PackedVector2Array([
+        p + Vector2(-48, -36), p + Vector2(0, -72), p + Vector2(49, -36),
+        p + Vector2(39, -27), p + Vector2(0, -57), p + Vector2(-39, -27)
+    ]), Color("#49382e"))
+    draw_line(p + Vector2(-42, -35), p + Vector2(0, -65), Color("#a9794d"), 3.0, true)
+    draw_line(p + Vector2(0, -65), p + Vector2(43, -35), Color("#a9794d"), 3.0, true)
+    draw_rect(Rect2(p + Vector2(-8, -27), Vector2(16, 32)), Color("#493126"))
+    draw_circle(p + Vector2(4, -11), 1.8, Color("#d6b47a"))
+    draw_line(p + Vector2(-31, -28), p + Vector2(-31, 3), Color("#d5a16b"), 2.0, true)
+    draw_line(p + Vector2(31, -28), p + Vector2(31, 3), Color("#d5a16b"), 2.0, true)
+
 
 func _draw_campfire(p: Vector2) -> void:
     draw_circle(p + Vector2(0, -10), 82, Color(1.0, 0.43, 0.10, 0.045))
@@ -1288,6 +1371,7 @@ func _draw_touch_controls() -> void:
     _draw_action_button(CRAFT_CENTER, "CRIAR")
     _draw_action_button(FARM_CENTER, "FAZENDA")
     _draw_action_button(ANIMAL_CENTER, "ANIMAL")
+    _draw_action_button(BUILD_CENTER, "ABRIGO")
     draw_circle(JOY_CENTER, 54, Color(0.05, 0.08, 0.06, 0.35))
     draw_arc(JOY_CENTER, 54, 0.0, TAU, 48, Color(0.92, 0.91, 0.78, 0.65), 3.0)
     var knob_pos := JOY_CENTER + joystick_vector * JOY_RADIUS
