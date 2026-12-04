@@ -18,7 +18,6 @@ const PLAYER_ACCELERATION := 780.0
 const PLAYER_DECELERATION := 980.0
 const JOY_CENTER := Vector2(105.0, 425.0)
 const JOY_RADIUS := 62.0
-const COLLECT_CENTER := Vector2(850.0, 425.0)
 const INVENTORY_CENTER := Vector2(850.0, 135.0)
 const COLLECT_CENTER := Vector2(850.0, 225.0)
 const ATTACK_CENTER := Vector2(850.0, 315.0)
@@ -43,6 +42,13 @@ var wood := 0
 var stone := 0
 var berries := 0
 var meat := 0
+var sticks := 0
+var loose_stones := 0
+var has_axe := false
+var has_pickaxe := false
+var node_hits: Dictionary = {}
+var wood_drops: Array[Vector2] = []
+var stone_drops: Array[Vector2] = []
 var day_clock := 0.30
 var day_number := 1
 var hunger := 100.0
@@ -202,7 +208,7 @@ func _handle_action_touch(pos: Vector2) -> void:
     elif pos.distance_to(COLLECT_CENTER) <= ACTION_RADIUS:
         _collect_nearest()
     elif pos.distance_to(ATTACK_CENTER) <= ACTION_RADIUS:
-        _attack_nearest_animal()
+        _attack_nearest_target()
     elif pos.distance_to(CRAFT_CENTER) <= ACTION_RADIUS:
         _craft_campfire()
     else:
@@ -221,6 +227,28 @@ func _collect_nearest() -> void:
     var target_position := Vector2.ZERO
     var target_index := -1
     var target_chunk := Vector2i.ZERO
+
+    # Troncos e fragmentos no chão são coletados pelo botão PEGAR.
+    for i in range(wood_drops.size()):
+        var wd := player_position.distance_to(wood_drops[i])
+        if wd < nearest_distance:
+            nearest_distance = wd; target_kind = "wood_drop"; target_position = wood_drops[i]; target_index = i
+    for i in range(stone_drops.size()):
+        var sd := player_position.distance_to(stone_drops[i])
+        if sd < nearest_distance:
+            nearest_distance = sd; target_kind = "stone_drop"; target_position = stone_drops[i]; target_index = i
+    for coord in loaded_chunks.keys():
+        var pickup_chunk: Dictionary = loaded_chunks[coord]
+        for i in range(pickup_chunk["loose_sticks"].size()):
+            var p: Vector2 = pickup_chunk["loose_sticks"][i]
+            var d := player_position.distance_to(p)
+            if d < nearest_distance:
+                nearest_distance = d; target_kind = "loose_stick"; target_position = p; target_index = i; target_chunk = coord
+        for i in range(pickup_chunk["loose_stones"].size()):
+            var p: Vector2 = pickup_chunk["loose_stones"][i]
+            var d := player_position.distance_to(p)
+            if d < nearest_distance:
+                nearest_distance = d; target_kind = "loose_stone"; target_position = p; target_index = i; target_chunk = coord
 
     # Recursos do cenário inicial continuam compatíveis com o protótipo.
     for i in range(harvest_trees.size()):
@@ -278,36 +306,21 @@ func _collect_nearest() -> void:
         return
 
     match target_kind:
-        "legacy_tree":
-            harvest_trees.remove_at(target_index)
-            wood += 3
-        "legacy_rock":
-            harvest_rocks.remove_at(target_index)
-            stone += 2
-        "chunk_tree":
-            var tree_chunk_data: Dictionary = loaded_chunks[target_chunk]
-            tree_chunk_data["trees"].remove_at(target_index)
-            loaded_chunks[target_chunk] = tree_chunk_data
-            wood += 3
-        "chunk_rock":
-            var rock_chunk_data: Dictionary = loaded_chunks[target_chunk]
-            rock_chunk_data["rocks"].remove_at(target_index)
-            loaded_chunks[target_chunk] = rock_chunk_data
-            stone += 2
+        "wood_drop":
+            wood_drops.remove_at(target_index); wood += 3; _show_message("Troncos coletados: +3 madeira")
+        "stone_drop":
+            stone_drops.remove_at(target_index); stone += 2; _show_message("Fragmentos coletados: +2 pedra")
+        "loose_stick":
+            var c: Dictionary = loaded_chunks[target_chunk]; c["loose_sticks"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            sticks += 1; _show_message("Graveto coletado!")
+        "loose_stone":
+            var c: Dictionary = loaded_chunks[target_chunk]; c["loose_stones"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            loose_stones += 1; _show_message("Pedrinha coletada!")
         "chunk_bush":
-            var bush_data: Dictionary = loaded_chunks[target_chunk]
-            bush_data["bushes"].remove_at(target_index)
-            loaded_chunks[target_chunk] = bush_data
-            berries += 3
-
-    harvested_chunk_positions.append(target_position)
-    match target_kind:
-        "legacy_tree", "chunk_tree":
-            _show_message("+3 madeira")
-        "legacy_rock", "chunk_rock":
-            _show_message("+2 pedra")
-        "chunk_bush":
-            _show_message("+3 frutas")
+            var bush_data: Dictionary = loaded_chunks[target_chunk]; bush_data["bushes"].remove_at(target_index); loaded_chunks[target_chunk] = bush_data
+            berries += 3; harvested_chunk_positions.append(target_position); _show_message("+3 frutas")
+        _:
+            _show_message("Use ATACAR para derrubar árvores e quebrar rochas."); return
     _save_game(false)
     queue_redraw()
 
@@ -323,6 +336,63 @@ func _apply_harvested_to_chunk(chunk: Dictionary) -> Dictionary:
             chunk["bushes"].erase(p)
     return chunk
 
+func _attack_nearest_target() -> void:
+    var kind := ""
+    var target := Vector2.ZERO
+    var best := INF
+    var target_index := -1
+    var target_chunk := Vector2i.ZERO
+    for coord in loaded_chunks.keys():
+        var chunk: Dictionary = loaded_chunks[coord]
+        for i in range(chunk["trees"].size()):
+            var p: Vector2 = chunk["trees"][i]
+            var d := player_position.distance_to(p)
+            if d < best:
+                best = d; kind = "tree"; target = p; target_index = i; target_chunk = coord
+        for i in range(chunk["rocks"].size()):
+            var p: Vector2 = chunk["rocks"][i]
+            var d := player_position.distance_to(p)
+            if d < best:
+                best = d; kind = "rock"; target = p; target_index = i; target_chunk = coord
+    for i in range(harvest_trees.size()):
+        var d := player_position.distance_to(harvest_trees[i])
+        if d < best:
+            best = d; kind = "legacy_tree"; target = harvest_trees[i]; target_index = i
+    for i in range(harvest_rocks.size()):
+        var d := player_position.distance_to(harvest_rocks[i])
+        if d < best:
+            best = d; kind = "legacy_rock"; target = harvest_rocks[i]; target_index = i
+    if kind != "" and best <= INTERACTION_RANGE + 24.0:
+        var is_tree := kind.ends_with("tree")
+        if is_tree and not has_axe:
+            _show_message("Fabrique um MACHADO para cortar árvores."); return
+        if not is_tree and not has_pickaxe:
+            _show_message("Fabrique uma PICARETA para minerar rochas."); return
+        var hits := int(node_hits.get(target, 0)) + 1
+        var required := 3 if is_tree else 4
+        if hits < required:
+            node_hits[target] = hits
+            _show_message(("Machadada " if is_tree else "Picaretada ") + str(hits) + "/" + str(required))
+        else:
+            node_hits.erase(target)
+            if kind == "tree":
+                var c: Dictionary = loaded_chunks[target_chunk]; c["trees"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            elif kind == "rock":
+                var c: Dictionary = loaded_chunks[target_chunk]; c["rocks"].remove_at(target_index); loaded_chunks[target_chunk] = c
+            elif kind == "legacy_tree":
+                harvest_trees.remove_at(target_index)
+            else:
+                harvest_rocks.remove_at(target_index)
+            if is_tree:
+                wood_drops.append(target + Vector2(-12, 8)); wood_drops.append(target + Vector2(12, 10))
+                _show_message("Árvore derrubada! Recolha os troncos com PEGAR.")
+            else:
+                stone_drops.append(target + Vector2(-9, 6)); stone_drops.append(target + Vector2(10, 8))
+                _show_message("Rocha quebrada! Recolha as pedras com PEGAR.")
+        _save_game(false); queue_redraw(); return
+    _attack_nearest_animal()
+
+
 func _attack_nearest_animal() -> void:
     var nearest_index := -1
     var nearest_distance := INF
@@ -330,32 +400,31 @@ func _attack_nearest_animal() -> void:
         var animal_position: Vector2 = animals[i]["position"]
         var distance := player_position.distance_to(animal_position)
         if distance < nearest_distance:
-            nearest_distance = distance
-            nearest_index = i
-
+            nearest_distance = distance; nearest_index = i
     if nearest_index == -1 or nearest_distance > INTERACTION_RANGE + 18.0:
-        _show_message("Chegue perto de um animal para atacar.")
-        return
-
+        _show_message("Aproxime-se de uma árvore, pedra ou animal."); return
     var hunted: Dictionary = animals[nearest_index]
     var species := String(hunted.get("species", "animal"))
     animals.remove_at(nearest_index)
     meat += 2 if species == "deer" else 1
-    _show_message("Caca concluida! Carne +" + str(2 if species == "deer" else 1))
-    _save_game(false)
-    queue_redraw()
+    _show_message("Carne +" + str(2 if species == "deer" else 1))
+    _save_game(false); queue_redraw()
 
 
 func _craft_campfire() -> void:
-    if wood >= 5 and stone >= 3:
-        wood -= 5
-        stone -= 3
-        campfires.append(player_position + Vector2(0, 18))
+    if not has_axe and sticks >= 3 and loose_stones >= 2:
+        sticks -= 3; loose_stones -= 2; has_axe = true
+        _show_message("Machado fabricado! Agora corte árvores.")
+    elif not has_pickaxe and sticks >= 2 and loose_stones >= 3:
+        sticks -= 2; loose_stones -= 3; has_pickaxe = true
+        _show_message("Picareta fabricada! Agora quebre rochas.")
+    elif has_axe and has_pickaxe and wood >= 5 and stone >= 3:
+        wood -= 5; stone -= 3; campfires.append(player_position + Vector2(0, 18))
         _show_message("Fogueira construída!")
-        _save_game(false)
     else:
-        _show_message("Fogueira: precisa de 5 madeiras e 3 pedras.")
-    queue_redraw()
+        _show_message("Machado: 3 gravetos + 2 pedrinhas. Picareta: 2 gravetos + 3 pedrinhas.")
+    _save_game(false); queue_redraw()
+
 
 func _save_game(show_feedback: bool = true) -> void:
     var data := {
@@ -363,6 +432,12 @@ func _save_game(show_feedback: bool = true) -> void:
         "stone": stone,
         "berries": berries,
         "meat": meat,
+        "sticks": sticks,
+        "loose_stones": loose_stones,
+        "has_axe": has_axe,
+        "has_pickaxe": has_pickaxe,
+        "wood_drops": _vectors_to_data(wood_drops),
+        "stone_drops": _vectors_to_data(stone_drops),
         "player_x": player_position.x,
         "player_y": player_position.y,
         "hunger": hunger,
@@ -413,6 +488,12 @@ func _load_game() -> void:
         stone = int(parsed.get("stone", 0))
         berries = int(parsed.get("berries", 0))
         meat = int(parsed.get("meat", 0))
+        sticks = int(parsed.get("sticks", 0))
+        loose_stones = int(parsed.get("loose_stones", 0))
+        has_axe = bool(parsed.get("has_axe", false))
+        has_pickaxe = bool(parsed.get("has_pickaxe", false))
+        wood_drops = _data_to_vectors(parsed.get("wood_drops", []), wood_drops)
+        stone_drops = _data_to_vectors(parsed.get("stone_drops", []), stone_drops)
         player_position = Vector2(float(parsed.get("player_x", 480.0)), float(parsed.get("player_y", 255.0)))
         hunger = clampf(float(parsed.get("hunger", 100.0)), 0.0, 100.0)
         thirst = clampf(float(parsed.get("thirst", 100.0)), 0.0, 100.0)
@@ -530,6 +611,10 @@ func _draw_sorted_world_objects() -> void:
         var chunk_origin: Vector2 = chunk["origin"]
         if not _world_rect_is_visible(Rect2(chunk_origin, Vector2(WorldChunkGenerator.CHUNK_SIZE, WorldChunkGenerator.CHUNK_SIZE))):
             continue
+        for p in chunk["loose_sticks"]:
+            objects.append({"kind": "stick", "position": p})
+        for p in chunk["loose_stones"]:
+            objects.append({"kind": "small_rock", "position": p})
         for p in chunk["bushes"]:
             objects.append({"kind": "bush", "position": p})
         for p in chunk["trees"]:
@@ -542,6 +627,10 @@ func _draw_sorted_world_objects() -> void:
     for p in harvest_rocks:
         if _position_is_visible(p):
             objects.append({"kind": "rock", "position": p})
+    for p in wood_drops:
+        if _position_is_visible(p): objects.append({"kind": "wood_drop", "position": p})
+    for p in stone_drops:
+        if _position_is_visible(p): objects.append({"kind": "stone_drop", "position": p})
     for p in campfires:
         if _position_is_visible(p):
             objects.append({"kind": "fire", "position": p})
@@ -555,6 +644,12 @@ func _draw_sorted_world_objects() -> void:
     for item in objects:
         var p: Vector2 = item["position"]
         match String(item["kind"]):
+            "stick":
+                _draw_stick(p)
+            "small_rock", "stone_drop":
+                _draw_small_rock(p)
+            "wood_drop":
+                _draw_log_drop(p)
             "bush":
                 _draw_bush(p)
             "tree":
@@ -596,6 +691,8 @@ func _draw_inventory_panel() -> void:
     draw_circle(Vector2(310, 365), 10, Color("#d65b4c"))
     draw_string(ThemeDB.fallback_font, Vector2(340, 371), "FRUTAS / CARNE", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color("#f4e8c9"))
     draw_string(ThemeDB.fallback_font, Vector2(625, 371), str(berries) + " / " + str(meat), HORIZONTAL_ALIGNMENT_RIGHT, -1, 18, Color("#f2d39b"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 394), "GRAVETOS: " + str(sticks) + "  PEDRINHAS: " + str(loose_stones), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
+    draw_string(ThemeDB.fallback_font, Vector2(285, 416), "MACHADO: " + ("SIM" if has_axe else "NÃO") + "  PICARETA: " + ("SIM" if has_pickaxe else "NÃO"), HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color("#d9dfc8"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#72513b"))
     draw_rect(Rect2(620, 145, 78, 52), Color("#e6d4ad"), false, 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(640, 178), "FECHAR", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#fff4d7"))
@@ -800,6 +897,19 @@ func _draw_touch_controls() -> void:
     draw_circle(knob_pos, 23, Color(0.88, 0.86, 0.72, 0.78))
     draw_arc(knob_pos, 23, 0.0, TAU, 32, Color("#f5edcf"), 2.0)
     draw_string(ThemeDB.fallback_font, Vector2(185, 438), "TOQUE E ARRASTE", HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color("#f2ead4"))
+
+func _draw_stick(p: Vector2) -> void:
+    draw_line(p + Vector2(-7, 3), p + Vector2(7, -3), Color("#68452d"), 4.0, true)
+    draw_line(p + Vector2(-4, 2), p + Vector2(5, -2), Color("#b58a59"), 1.4, true)
+
+func _draw_small_rock(p: Vector2) -> void:
+    draw_colored_polygon(PackedVector2Array([p + Vector2(-7, 2), p + Vector2(-4, -4), p + Vector2(2, -6), p + Vector2(8, -1), p + Vector2(6, 5), p + Vector2(-3, 6)]), Color("#929b91"))
+    draw_line(p + Vector2(-3, -2), p + Vector2(2, -4), Color("#d0d3c7"), 1.5, true)
+
+func _draw_log_drop(p: Vector2) -> void:
+    draw_line(p + Vector2(-13, 0), p + Vector2(13, 0), Color("#68452d"), 8.0, true)
+    draw_line(p + Vector2(-13, 0), p + Vector2(13, 0), Color("#a87849"), 5.0, true)
+    draw_circle(p + Vector2(-13, 0), 4.0, Color("#d3a16b"))
 
 func _draw_tree(p: Vector2) -> void:
     # Varia carvalho, pinheiro e árvore jovem; a posição mantém a ordenação Y.
