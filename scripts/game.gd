@@ -62,11 +62,12 @@ func _show_creation() -> void:
 	for race in ["Humano", "Elfo", "Anão", "Ogro", "Homem-lobo"]:
 		var race_button := _button(race)
 		race_button.custom_minimum_size.x = 150
+		race_button.disabled = race not in ["Humano", "Elfo"]
 		race_button.pressed.connect(_select_race.bind(race))
 		race_row.add_child(race_button)
 	status_label = _label("Raça selecionada: Humano", 18, GOLD)
 	content.add_child(status_label)
-	content.add_child(_label("Humanos: atributos equilibrados e origem urbana.\nElfos: mais agilidade e magia, com origem em um refúgio escondido na floresta.\nAs demais raças ficam planejadas para expansão.", 16))
+	content.add_child(_label("Humanos: atributos equilibrados e origem urbana.\nElfos: mais agilidade e magia, com origem em um refúgio escondido na floresta.\nAnões, ogros e homens-lobo estão planejados para expansão e ainda não podem iniciar uma jornada nesta versão.", 16))
 	var start := _button("Confirmar e entrar no mundo")
 	start.pressed.connect(_create_and_enter)
 	content.add_child(start)
