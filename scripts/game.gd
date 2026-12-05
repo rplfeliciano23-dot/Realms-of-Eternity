@@ -1,0 +1,112 @@
+extends Control
+
+const BG := Color("#101a27")
+const GOLD := Color("#d7b36a")
+const TEXT := Color("#f2eee5")
+var selected_race := "Humano"
+var name_input: LineEdit
+var status_label: Label
+var content: VBoxContainer
+
+func _ready() -> void:
+	_build_shell()
+	if not GameState.active_character.is_empty(): _show_origin()
+	else: _show_creation()
+
+func _build_shell() -> void:
+	var background := ColorRect.new()
+	background.color = BG
+	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(background)
+	var margin := MarginContainer.new()
+	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	for key in ["left", "right"]: margin.add_theme_constant_override("margin_" + key, 48)
+	for key in ["top", "bottom"]: margin.add_theme_constant_override("margin_" + key, 32)
+	add_child(margin)
+	content = VBoxContainer.new()
+	content.add_theme_constant_override("separation", 18)
+	margin.add_child(content)
+
+func _clear_content() -> void:
+	for child in content.get_children(): child.queue_free()
+
+func _label(value: String, size: int = 20, color: Color = TEXT) -> Label:
+	var label := Label.new()
+	label.text = value
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	return label
+
+func _button(value: String) -> Button:
+	var button := Button.new()
+	button.text = value
+	button.custom_minimum_size = Vector2(220, 48)
+	button.add_theme_font_size_override("font_size", 17)
+	return button
+
+func _show_creation() -> void:
+	_clear_content()
+	content.add_child(_label("REALMS OF ETERNITY", 38, GOLD))
+	content.add_child(_label("Sua jornada começa com uma escolha. O mundo não terá uma história obrigatória: suas decisões escreverão a sua.", 18))
+	content.add_child(_label("CRIAR PERSONAGEM", 25, GOLD))
+	content.add_child(_label("Nome do personagem"))
+	name_input = LineEdit.new()
+	name_input.placeholder_text = "Digite o nome do seu personagem"
+	name_input.custom_minimum_size = Vector2(360, 46)
+	content.add_child(name_input)
+	content.add_child(_label("Escolha sua raça"))
+	var race_row := HBoxContainer.new()
+	race_row.add_theme_constant_override("separation", 10)
+	content.add_child(race_row)
+	for race in ["Humano", "Elfo", "Anão", "Ogro", "Homem-lobo"]:
+		var race_button := _button(race)
+		race_button.custom_minimum_size.x = 150
+		race_button.pressed.connect(_select_race.bind(race))
+		race_row.add_child(race_button)
+	status_label = _label("Raça selecionada: Humano", 18, GOLD)
+	content.add_child(status_label)
+	content.add_child(_label("Humanos: atributos equilibrados e origem urbana.\nElfos: mais agilidade e magia, com origem em um refúgio escondido na floresta.\nAs demais raças ficam planejadas para expansão.", 16))
+	var start := _button("Confirmar e entrar no mundo")
+	start.pressed.connect(_create_and_enter)
+	content.add_child(start)
+	content.add_child(_label("Morte permanente: a queda encerra a jornada do personagem, mas não apaga suas histórias do mundo.", 14))
+
+func _select_race(race: String) -> void:
+	selected_race = race
+	if is_instance_valid(status_label): status_label.text = "Raça selecionada: " + race
+
+func _create_and_enter() -> void:
+	if GameState.create_character(name_input.text, selected_race): _show_origin()
+	else: status_label.text = "Informe um nome válido para continuar."
+
+func _show_origin() -> void:
+	_clear_content()
+	var character: Dictionary = GameState.active_character
+	content.add_child(_label("BEM-VINDO(A), %s" % character.get("name", "viajante"), 34, GOLD))
+	content.add_child(_label("Raça: %s   |   Origem: %s" % [character.get("race", ""), character.get("origin", "")], 19))
+	content.add_child(_label("AGILIDADE  %s     FORÇA  %s     MAGIA  %s" % [character.get("agilidade", 0), character.get("forca", 0), character.get("magia", 0)], 18))
+	var origin_name: String = character.get("origin", "")
+	if character.get("race", "") == "Elfo":
+		content.add_child(_label("REFÚGIO ÉLFICO", 27, GOLD))
+		content.add_child(_label("Uma cidade escondida entre árvores antigas, passarelas vivas e clareiras iluminadas. O mundo além da floresta espera por você."))
+	else:
+		content.add_child(_label("CIDADE HUMANA", 27, GOLD))
+		content.add_child(_label("Uma cidade movimentada, feita de mercados, oficinas, muralhas e caminhos que levam a terras desconhecidas."))
+	GameState.record_visit(origin_name)
+	content.add_child(_label("Guildas e ofícios serão descobertos conforme exploramos cada cidade. Materiais e conhecimento permitirão criar equipamentos sem receitas rígidas.", 16))
+	content.add_child(_label("Memórias de jornadas anteriores: " + str(GameState.legacies.size()), 15, GOLD))
+	var explore := _button("Explorar os arredores")
+	explore.pressed.connect(_show_exploration)
+	content.add_child(explore)
+
+func _show_exploration() -> void:
+	_clear_content()
+	content.add_child(_label("O MUNDO ALÉM DOS PORTÕES", 30, GOLD))
+	content.add_child(_label("Este é o primeiro marco da fundação. O mapa aberto, biomas, NPCs persistentes, coleta, combate e criação livre serão adicionados em sistemas separados, sem uma sequência obrigatória de missões."))
+	content.add_child(_label("Seu legado permanece salvo neste dispositivo. A próxima etapa é construir o primeiro mapa explorável e seus habitantes."))
+	for mention in GameState.get_legacy_mentions(GameState.active_character.get("origin", "")):
+		content.add_child(_label(mention, 16, GOLD))
+	var back := _button("Voltar à cidade de origem")
+	back.pressed.connect(_show_origin)
+	content.add_child(back)
