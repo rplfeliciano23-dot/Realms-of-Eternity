@@ -781,6 +781,9 @@ func _switch_target() -> void:
 	_refresh_prompt()
 
 func start_dialogue(npc: NPC) -> void:
+	player.face_toward(npc.global_position)
+	player.play_action("talk")
+	npc.face_toward(player.global_position)
 	# As falas são geradas com a memória atual (antes de registar
 	# esta conversa), para a primeira conversa mostrar a saudação
 	# de primeiro encontro.
@@ -867,6 +870,8 @@ func try_interact() -> bool:
 # mensagem em vez de falhar em silêncio. Coletar com chuva ou à noite
 # funciona como de dia.
 func _gather_node(node: GatherNode) -> void:
+	player.face_toward(node.global_position)
+	player.play_action("gather")
 	if node.is_depleted():
 		desc_label.text = "Este nó está esgotado. Volta daqui a algumas horas — os nós voltam a crescer ao fim de 6 horas de jogo."
 		desc_label.visible = true
