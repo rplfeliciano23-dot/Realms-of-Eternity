@@ -39,6 +39,8 @@ func _build_backdrop() -> void:
 	background.position = Vector2.ZERO
 	background.size = VIEW_SIZE
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Mantém o fundo atrás da textura de terreno e de todos os elementos.
+	background.z_index = -100
 	add_child(background)
 
 func _load_required_assets() -> bool:
@@ -130,14 +132,14 @@ func _build_composition() -> void:
 
 	# Escalas iniciais de estudo, não são ainda valores definitivos de gameplay.
 	# As posições dos elementos verticais representam o contato com o solo.
-	_add_grounded_sprite("House", "house.png", Vector2(170, 235), 0.17)
+	_add_grounded_sprite("House", "house.png", Vector2(170, 235), 0.21)
 	_add_grounded_sprite("Tree", "tree_a.png", Vector2(105, 355), 0.15)
 	_add_grounded_sprite("WoodNode", "node_wood.png", Vector2(405, 375), 0.105)
 	_add_grounded_sprite("HumanPlayer", "player_human.png", Vector2(270, 400), 0.15)
 
 	var marker := Line2D.new()
 	marker.name = "GroundReferenceLine"
-	marker.points = PackedVector2Array([Vector2(24, 420), Vector2(488, 420)])
+	marker.points = PackedVector2Array([Vector2(24, 400), Vector2(488, 400)])
 	marker.width = 1.0
 	marker.default_color = Color(0.95, 0.82, 0.48, 0.8)
 	marker.z_index = 20
