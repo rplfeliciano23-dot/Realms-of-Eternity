@@ -80,6 +80,8 @@ func _ready() -> void:
 	_add_message(summary, Color("#b9e6c9") if _failed_assets.is_empty() else Color("#ffcc80"))
 	if not _failed_assets.is_empty():
 		_add_message("Verificar: " + ", ".join(PackedStringArray(_failed_assets)), Color("#ff8a80"))
+		push_error("Falha ao carregar assets: " + ", ".join(PackedStringArray(_failed_assets)))
+		get_tree().quit(1)
 
 func _find_archive_path(paths: PackedStringArray, file_name: String) -> String:
 	for path in paths:
