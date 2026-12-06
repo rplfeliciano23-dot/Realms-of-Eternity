@@ -242,9 +242,9 @@ func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Col
 
 func _build_ground() -> void:
 	_add_tiled_art("ground_city.png", Vector2.ZERO, MAP_SIZE, -30)
-	_add_tiled_art("ground_street.png", Vector2(0, 600), Vector2(1920, 140), -20)
-	_add_tiled_art("ground_street.png", Vector2(890, 0), Vector2(140, 1280), -20)
-	_add_tiled_art("ground_city.png", Vector2(820, 530), Vector2(280, 280), -10)
+	_add_tiled_art("ground_street.png", Vector2(0, 612), Vector2(1920, 96), -20)
+	_add_tiled_art("ground_street.png", Vector2(912, 0), Vector2(96, 1280), -20)
+	_add_tiled_art("ground_city.png", Vector2(816, 520), Vector2(288, 288), -10)
 
 func _add_tiled_art(asset_name: String, world_pos: Vector2, area_size: Vector2, layer: int) -> void:
 	var art := ArtPack.texture(asset_name)
@@ -304,12 +304,12 @@ func _build_walls() -> void:
 
 func _build_buildings() -> void:
 	# A arte é ancorada pela base; as colisões continuam simples e independentes.
-	_solid_art("market.png", Vector2(450, 370), Vector2(340, 220), 0.34, "MarketArt")
-	_solid_art("forge.png", Vector2(1470, 370), Vector2(340, 220), 0.34, "ForgeArt")
-	_solid_art("house.png", Vector2(410, 970), Vector2(260, 180), 0.32, "HouseWestArt")
-	_solid_art("house.png", Vector2(830, 970), Vector2(260, 180), 0.32, "HouseCenterArt")
-	_solid_art("house.png", Vector2(1490, 970), Vector2(260, 180), 0.32, "HouseEastArt")
-	_solid_art("fountain.png", Vector2(960, 575), Vector2(90, 90), 0.30, "FountainArt")
+	_solid_art("market.png", Vector2(450, 370), Vector2(300, 190), 0.29, "MarketArt")
+	_solid_art("forge.png", Vector2(1470, 370), Vector2(300, 190), 0.29, "ForgeArt")
+	_solid_art("house.png", Vector2(410, 970), Vector2(230, 160), 0.25, "HouseWestArt")
+	_solid_art("house.png", Vector2(830, 970), Vector2(230, 160), 0.25, "HouseCenterArt")
+	_solid_art("house.png", Vector2(1490, 970), Vector2(230, 160), 0.25, "HouseEastArt")
+	_solid_art("fountain.png", Vector2(960, 575), Vector2(80, 80), 0.25, "FountainArt")
 	# Portão continua com a geometria de colisão atual.
 	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#3a2f22"))
 	_label(self, "PORTÃO", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
@@ -323,7 +323,7 @@ func _build_memorial() -> void:
 		sprite.centered = false
 		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
 		sprite.position = Vector2(760, 820)
-		sprite.scale = Vector2.ONE * 0.20
+		sprite.scale = Vector2.ONE * 0.16
 		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
 		add_child(sprite)
 	else:
@@ -375,13 +375,14 @@ func _build_interactables() -> void:
 		area.body_entered.connect(_on_body_entered.bind(data))
 		area.body_exited.connect(_on_body_exited.bind(data))
 		add_child(area)
-		# Marcador dourado no chão, para o jogador ver onde interagir.
-		var marker := ColorRect.new()
-		marker.color = Color("#d7b36a")
-		marker.size = Vector2(24, 24)
-		marker.position = Vector2(data["pos"].x - 12, data["pos"].y + 34)
-		add_child(marker)
-		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
+		# O ponto de interação é invisível: a arte do próprio local
+		# identifica o destino, sem quadrados provisórios sobre o cenário.
+		var title_y := float(data["pos"].y) + 76.0
+		if String(data["id"]) == "fonte":
+			title_y = float(data["pos"].y) + 92.0
+		elif String(data["id"]) == "memorial":
+			title_y = float(data["pos"].y) + 88.0
+		_label(self, String(data["title"]), Vector2(data["pos"].x - 90, title_y), 15, Color("#f2eee5"))
 
 func _build_nodes() -> void:
 	for data in NODES:
