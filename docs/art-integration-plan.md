@@ -1,0 +1,95 @@
+# Plano de integração das artes no Godot
+
+## Estado atual confirmado
+
+O pacote de referência foi inventariado, mas os PNGs ainda não foram integrados às cenas. A inspeção do código da branch `main` encontrou visuais provisórios construídos com `ColorRect` em:
+
+- `scripts/player.gd`: corpo e cabeça do personagem são formas retangulares.
+- `scripts/human_city.gd`: elementos visuais e marcadores são construídos programaticamente com `ColorRect`.
+- `scripts/elf_refuge.gd`: elementos visuais e marcadores também usam `ColorRect`.
+- `scripts/gather_node.gd`: nós de coleta usam formas provisórias.
+
+Portanto, o pacote ainda não altera a aparência do jogo executável. Este documento é o mapa de trabalho para fazer essa transição sem substituir a lógica de movimento, interação, colisão ou coleta.
+
+## Mapeamento inicial de assets
+
+### Personagens
+
+| Uso | Asset |
+|---|---|
+| Protagonista humano | `player_human.png` |
+| Protagonista elfo | `player_elf.png` |
+| NPC anão / personagem robusto | `borin.png` |
+| NPCs e personagens de referência | `elowen.png`, `luthien.png`, `marta.png` |
+
+Os nomes e aparências não devem ser usados para alterar a raça ou o papel de um NPC sem conferir a definição narrativa existente. `borin.png`, por exemplo, é apenas um recurso visual nomeado no pacote; a associação final deve respeitar a ficha do personagem no jogo.
+
+### Cidade humana
+
+- `house.png`: casas e edifícios residenciais.
+- `forge.png`: forja/ferreiro.
+- `market.png`: mercado.
+- `archery_workshop.png`: oficina de arco.
+- `fountain.png`: fonte ou praça.
+- `memorial.png`: memorial.
+- `ground_city.png`, `ground_street.png`, `ground_trail.png`: superfícies de cidade, rua e trilha.
+
+### Refúgio élfico
+
+- `dwelling.png`: moradia integrada à árvore.
+- `library.png`: biblioteca.
+- `ancient_tree.png`: árvore ancestral / marco central.
+- `tree_a.png` e `tree_b.png`: vegetação.
+- `ground_forest.png`: superfície de floresta.
+
+### Recursos e coleta
+
+- `node_wood.png`: madeira.
+- `node_stone.png`: pedra.
+- `node_iron.png`: minério de ferro.
+- `node_crystal.png`: cristal.
+- `node_herbs.png`: ervas.
+- `node_mushroom.png`: cogumelos.
+
+### Tela de origem
+
+- `origin_banner.png`: arte de fundo ou destaque na seleção de origem. Não deve ser usada como textura de terreno.
+
+## Regras técnicas de integração
+
+1. Preservar os PNGs originais e usar cópias derivadas somente quando houver necessidade técnica comprovada.
+2. Manter transparência dos 24 arquivos RGBA; não converter para JPEG.
+3. Usar `Sprite2D` ou nós de textura apropriados para elementos individuais, com escala explícita e filtro coerente.
+4. Definir pivôs/origens de personagens e objetos para que os pés ou a base do objeto determinem a posição no mundo.
+5. Separar arte visual de colisão: colisões devem ser formas simples e legíveis, não o contorno detalhado da ilustração.
+6. Configurar ordenação Y para personagens, NPCs, árvores e construções quando necessário, sem depender da ordem em que os nós foram criados.
+7. Não presumir que as quatro texturas de terreno são seamless; verificar bordas e repetição em uma cena de teste.
+8. Não presumir animações: os 28 arquivos são imagens estáticas. O movimento do personagem exige sprites/quadros adicionais ou uma solução de animação compatível, a ser planejada separadamente.
+9. Manter as interações e a lógica atual durante a troca dos elementos visuais; fazer a integração por categoria, com testes após cada etapa.
+10. Não remover os visuais provisórios até que o novo asset esteja posicionado, escalado e validado na cena correspondente.
+
+## Sequência recomendada
+
+1. **Cena de teste de arte:** importar uma cópia de cada categoria, validar escala, transparência, filtragem, pivôs e ordenação.
+2. **Terrenos:** testar as quatro texturas em repetição e definir tiles/escala de mundo.
+3. **Personagens:** substituir os retângulos do protagonista por sprites sem alterar movimento ou colisão.
+4. **Recursos:** substituir os nós provisórios por sprites mantendo coleta, alcance e regeneração.
+5. **NPCs:** aplicar retratos/sprites aos NPCs corretos e ajustar escala/posicionamento.
+6. **Construções e vegetação:** compor a cidade humana e o refúgio élfico com camadas e colisões próprias.
+7. **Interface:** avaliar o banner de origem e só depois definir ícones e elementos adicionais de UI.
+
+## Critérios de conclusão
+
+- As cenas mantêm movimento, interação, coleta, diálogos e salvamento.
+- Os sprites não ficam esticados, cortados ou borrados de forma inesperada.
+- Personagens e objetos respeitam escala visual e ordenação de profundidade.
+- As texturas de terreno não exibem emendas visíveis ou repetição excessivamente óbvia.
+- O jogo mantém desempenho aceitável e nenhuma referência de recurso fica quebrada.
+- A direção visual permanece consistente com `docs/art-direction.md`.
+
+## Pendências antes da integração completa
+
+- Confirmar licença/termos de uso do pacote.
+- Executar testes visuais dentro do Godot 4.7.2.
+- Definir a escala-base do mundo e a resolução de referência.
+- Definir como serão fornecidas as animações de caminhada/ação, pois o pacote atual não contém spritesheets.
