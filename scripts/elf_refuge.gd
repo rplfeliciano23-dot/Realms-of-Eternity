@@ -13,6 +13,10 @@ extends Node2D
 ## Elowen, anciã do refúgio, e Lúthien, arqueira. Conversar (E) abre
 ## o painel de diálogo; E avança as falas e Esc fecha. A rotina do NPC
 ## pausa enquanto ele conversa e retoma depois.
+## Interação (correção do conflito E): quando um NPC e um lugar estão
+## ao alcance ao mesmo tempo, o E ativa o alvo mais próximo do jogador
+## e o prompt mostra sempre esse alvo; Tab alterna para o outro alvo,
+## para os dois serem alcançáveis do mesmo sítio.
 
 const MAP_SIZE := Vector2(1920, 1280)
 const WALL := 48.0
@@ -28,6 +32,13 @@ var desc_bg: ColorRect
 var exit_button: Button
 var current: Dictionary = {}
 var exit_armed := false
+# Alvos ao alcance agora (o E ativa o selecionado, ver _refresh_prompt).
+var nearby_npcs: Array[NPC] = []
+var nearby_places: Array = []
+# "npc" ou "place": alvo fixado com Tab; "" = o mais próximo vence.
+var target_override := ""
+# "npc", "place" ou "": o alvo que o E vai ativar neste momento.
+var selected_kind := ""
 
 var npcs: Array[NPC] = []
 var current_npc: NPC = null
@@ -140,6 +151,10 @@ func _process(_delta: float) -> void:
 			advance_dialogue()
 		elif Input.is_action_just_pressed("ui_cancel"):
 			close_dialogue()
+		return
+	_refresh_prompt()
+	if Input.is_action_just_pressed("switch_target"):
+		_switch_target()
 		return
 	if Input.is_action_just_pressed("interact"):
 		try_interact()
@@ -319,7 +334,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir e conversar  •  J para abrir o diário  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar  •  Tab alternar alvo  •  J diário  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
@@ -371,36 +386,114 @@ func _update_info() -> void:
 func _on_body_entered(body: Node2D, data: Dictionary) -> void:
 	if body != player:
 		return
-	current = data
+	if not nearby_places.has(data):
+		nearby_places.append(data)
 	exit_armed = false
 	exit_button.visible = false
-	# Um NPC por perto tem prioridade no prompt: conversar antes de
-	# interagir com o lugar.
-	if current_npc == null:
-		prompt_label.text = "Pressione E para interagir: " + String(data["title"])
-		prompt_label.visible = true
+	_refresh_prompt()
 
 func _on_body_exited(body: Node2D, data: Dictionary) -> void:
 	if body != player:
 		return
-	if current.get("id", "") == data.get("id", ""):
-		current = {}
-		if current_npc == null:
-			prompt_label.visible = false
+	nearby_places.erase(data)
+	if target_override == "place" and current.get("id", "") == data.get("id", ""):
+		target_override = ""
+	_refresh_prompt()
 
 func _on_npc_near(npc: NPC) -> void:
-	current_npc = npc
-	prompt_label.text = "Pressione E para conversar: %s (%s)" % [npc.npc_name, npc.role]
-	prompt_label.visible = true
+	if not nearby_npcs.has(npc):
+		nearby_npcs.append(npc)
+	_refresh_prompt()
 
 func _on_npc_left(npc: NPC) -> void:
-	if current_npc != npc:
+	nearby_npcs.erase(npc)
+	if target_override == "npc" and current_npc == npc:
+		target_override = ""
+	_refresh_prompt()
+
+# Escolhe o alvo do E: o mais próximo do jogador, salvo se o Tab fixou
+# o outro alvo (e ele continua ao alcance). O prompt mostra sempre o
+# alvo que o E vai ativar, e é recalculado a cada frame, porque o NPC
+# anda e as distâncias mudam. O lugar por perto fica guardado em
+# `current` mesmo quando o alvo é o NPC, para o Tab voltar a ele.
+func _refresh_prompt() -> void:
+	if dialogue_open or journal_open:
 		return
-	current_npc = null
-	if current.is_empty():
+	if nearby_npcs.is_empty() and nearby_places.is_empty():
+		selected_kind = ""
+		current_npc = null
+		current = {}
+		target_override = ""
 		prompt_label.visible = false
+		return
+	var nearest_npc: NPC = null
+	var npc_dist := INF
+	for npc in nearby_npcs:
+		var d: float = player.position.distance_to(npc.global_position)
+		if d < npc_dist:
+			npc_dist = d
+			nearest_npc = npc
+	var nearest_place: Dictionary = {}
+	var place_dist := INF
+	for place in nearby_places:
+		var d2: float = player.position.distance_to(Vector2(place["pos"]))
+		if d2 < place_dist:
+			place_dist = d2
+			nearest_place = place
+	var both := nearest_npc != null and not nearest_place.is_empty()
+	if target_override == "npc" and nearest_npc == null:
+		target_override = ""
+	if target_override == "place" and nearest_place.is_empty():
+		target_override = ""
+	if target_override == "npc":
+		selected_kind = "npc"
+	elif target_override == "place":
+		selected_kind = "place"
+	elif both:
+		selected_kind = "npc" if npc_dist <= place_dist else "place"
+	elif nearest_npc != null:
+		selected_kind = "npc"
 	else:
-		prompt_label.text = "Pressione E para interagir: " + String(current["title"])
+		selected_kind = "place"
+	current_npc = nearest_npc
+	current = nearest_place
+	# Se o alvo selecionado não é a saída, desarma a saída.
+	if selected_kind != "place" or String(current.get("id", "")) != "trilha":
+		if exit_armed:
+			exit_armed = false
+			exit_button.visible = false
+	if selected_kind == "npc":
+		var text := "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role]
+		if both:
+			text += "  •  Tab para alternar para " + String(nearest_place["title"])
+		prompt_label.text = text
+		prompt_label.visible = true
+	elif selected_kind == "place":
+		if exit_armed and String(current.get("id", "")) == "trilha":
+			prompt_label.text = "Pressione E novamente ou clique no botão para seguir pela trilha."
+		else:
+			var text2 := "Pressione E para interagir: " + String(current["title"])
+			if both:
+				text2 += "  •  Tab para alternar para " + String(current_npc.npc_name) + " (" + String(current_npc.role) + ")"
+			prompt_label.text = text2
+		prompt_label.visible = true
+
+# Tab alterna o alvo do E para o outro alvo ao alcance. A escolha fica
+# até o jogador sair do alcance ou fechar um diálogo.
+func _switch_target() -> void:
+	if dialogue_open or journal_open:
+		return
+	if nearby_npcs.is_empty() or nearby_places.is_empty():
+		return
+	if target_override == "":
+		target_override = "place" if selected_kind == "npc" else "npc"
+	elif target_override == "npc":
+		target_override = "place"
+	else:
+		target_override = "npc"
+	exit_armed = false
+	exit_button.visible = false
+	_refresh_prompt()
 
 func start_dialogue(npc: NPC) -> void:
 	# As falas são geradas com a memória atual (antes de registar
@@ -439,19 +532,18 @@ func close_dialogue() -> void:
 	if talking_npc != null:
 		talking_npc.talking = false
 		talking_npc = null
-	if current_npc != null:
-		prompt_label.text = "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role]
-		prompt_label.visible = true
-	elif not current.is_empty():
-		prompt_label.text = "Pressione E para interagir: " + String(current["title"])
-		prompt_label.visible = true
+	# A fixação do Tab não sobrevive ao fecho do diálogo: o prompt volta
+	# a mostrar o alvo mais próximo.
+	target_override = ""
+	_refresh_prompt()
 
 func try_interact() -> bool:
-	# NPC por perto tem prioridade sobre o lugar.
-	if current_npc != null:
+	# O alvo é o selecionado por _refresh_prompt (o mais próximo, ou o
+	# fixado com Tab): NPC e lugar já não competem pelo E.
+	if selected_kind == "npc" and current_npc != null:
 		start_dialogue(current_npc)
 		return true
-	if current.is_empty():
+	if selected_kind != "place" or current.is_empty():
 		return false
 	var place: String = current["place"]
 	if String(current["id"]) == "trilha":
