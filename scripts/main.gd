@@ -1,13 +1,13 @@
 extends Node2D
 
-const PlayerController = preload("res://scripts/player_controller.gd")
-const TouchJoystick = preload("res://scripts/touch_joystick.gd")
+const PlayerControllerScript = preload("res://scripts/player_controller.gd")
+const TouchJoystickScript = preload("res://scripts/touch_joystick.gd")
 
 var player: CharacterBody2D
 
 func _ready() -> void:
 	_build_arena()
-	player = PlayerController.new()
+	player = PlayerControllerScript.new()
 	player.name = "Player"
 	player.position = Vector2(640, 360)
 	add_child(player)
@@ -43,12 +43,12 @@ func _build_mobile_controls() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "MobileHUD"
 	add_child(layer)
-	var joystick := TouchJoystick.new()
+	var joystick := TouchJoystickScript.new()
 	joystick.name = "MovementJoystick"
 	joystick.position = Vector2(36, 492)
 	joystick.custom_minimum_size = Vector2(188, 188)
 	joystick.size = Vector2(188, 188)
-	joystick.direction_changed.connect(player.set_touch_direction)
+	joystick.direction_changed.connect(Callable(player, "set_touch_direction"))
 	layer.add_child(joystick)
 	var title := Label.new()
 	title.text = "MOVIMENTAÇÃO • PROTÓTIPO"
