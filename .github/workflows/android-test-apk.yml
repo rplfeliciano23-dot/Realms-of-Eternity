@@ -1,0 +1,105 @@
+name: Build Android test APK
+
+on:
+  push:
+    branches:
+      - android/test-apk-build-clean
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "project.godot"
+      - "export_presets.cfg"
+      - "scenes/**"
+      - "scripts/**"
+      - "assets/**"
+      - ".github/workflows/android-test-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK packages
+        run: |
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+
+      - name: Set up Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Install Godot 4.7.2 export templates
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -L --fail --retry 3 \
+            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" \
+            -o /tmp/godot-export-templates.tpz
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          mkdir -p "$TEMPLATE_DIR"
+          mkdir -p /tmp/godot-export-templates
+          unzip -q /tmp/godot-export-templates.tpz -d /tmp/godot-export-templates
+          if [ -d /tmp/godot-export-templates/templates ]; then
+            cp -a /tmp/godot-export-templates/templates/. "$TEMPLATE_DIR/"
+          else
+            cp -a /tmp/godot-export-templates/. "$TEMPLATE_DIR/"
+          fi
+          test -f "$TEMPLATE_DIR/android_debug.apk"
+
+      - name: Prepare temporary Android debug signing key
+        run: |
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -v \
+            -keystore "$HOME/.android/debug.keystore" \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$HOME/.android/debug.keystore" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey" >> "$GITHUB_ENV"
+          echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android" >> "$GITHUB_ENV"
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Export installable Android APK
+        run: |
+          mkdir -p artifacts
+          godot --headless --path . \
+            --export-debug "Android Debug (ARM64)" \
+            artifacts/Realms-of-Eternity-debug.apk
+
+      - name: Verify APK archive and package metadata
+        run: |
+          test -s artifacts/Realms-of-Eternity-debug.apk
+          unzip -t artifacts/Realms-of-Eternity-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.1/aapt" dump badging \
+            artifacts/Realms-of-Eternity-debug.apk | head -n 8
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: realms-of-eternity-android-debug-apk
+          path: artifacts/Realms-of-Eternity-debug.apk
+          if-no-files-found: error
+          retention-days: 14
