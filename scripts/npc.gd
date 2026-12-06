@@ -89,16 +89,28 @@ func _build_visual(body_color: Color) -> void:
 	capsule.height = 40.0
 	shape.shape = capsule
 	add_child(shape)
-	var body := ColorRect.new()
-	body.color = body_color
-	body.size = Vector2(32, 44)
-	body.position = Vector2(-16, -22)
-	add_child(body)
-	var head := ColorRect.new()
-	head.color = Color("#e8c98a")
-	head.size = Vector2(20, 14)
-	head.position = Vector2(-10, -20)
-	add_child(head)
+	var asset := "marta.png" if npc_id == "mercadora_marta" else ("borin.png" if npc_id == "ferreiro_borin" else "")
+	var art: Texture2D = ArtPack.texture(asset) if asset != "" else null
+	if art != null:
+		var sprite := Sprite2D.new()
+		sprite.name = "CharacterArt"
+		sprite.texture = art
+		sprite.centered = false
+		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+		sprite.scale = Vector2.ONE * 0.07
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		add_child(sprite)
+	else:
+		var body := ColorRect.new()
+		body.color = body_color
+		body.size = Vector2(32, 44)
+		body.position = Vector2(-16, -22)
+		add_child(body)
+		var head := ColorRect.new()
+		head.color = Color("#e8c98a")
+		head.size = Vector2(20, 14)
+		head.position = Vector2(-10, -20)
+		add_child(head)
 	var name_label := Label.new()
 	name_label.text = npc_name
 	name_label.position = Vector2(-48, -58)
