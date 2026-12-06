@@ -45,5 +45,6 @@ jobs:
           path: |
             art-pack-inventory.md
             art-pack-inventory.json
+            art-pack-contact-sheet.png
           if-no-files-found: error
           retention-days: 30
