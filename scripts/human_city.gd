@@ -161,9 +161,11 @@ const NPC_DEFS := [
 ]
 
 func _ready() -> void:
+	y_sort_enabled = true
 	_build_ground()
 	_build_walls()
 	_build_buildings()
+	_build_trees()
 	_build_memorial()
 	_build_player()
 	_build_npcs()
@@ -303,8 +305,38 @@ func _solid_art(asset_name: String, center: Vector2, collision_size: Vector2, sc
 	sprite.position = center + Vector2(0, collision_size.y * 0.5)
 	sprite.scale = Vector2.ONE * scale_value
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = 1
+	sprite.z_index = 0
 	add_child(sprite)
+
+func _build_trees() -> void:
+	_add_tree("tree_a.png", Vector2(230, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(1710, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(250, 900), 0.24)
+	_add_tree("tree_a.png", Vector2(1680, 900), 0.24)
+
+func _add_tree(asset_name: String, base_position: Vector2, art_scale: float) -> void:
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		return
+	var tree := Node2D.new()
+	tree.name = "DecorativeTree_" + str(roundi(base_position.x)) + "_" + str(roundi(base_position.y))
+	tree.position = base_position
+	var sprite := Sprite2D.new()
+	sprite.texture = art
+	sprite.centered = false
+	sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+	sprite.scale = Vector2.ONE * art_scale
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tree.add_child(sprite)
+	var trunk_body := StaticBody2D.new()
+	trunk_body.position = Vector2(0, -10)
+	var trunk_shape := CollisionShape2D.new()
+	var trunk_rect := RectangleShape2D.new()
+	trunk_rect.size = Vector2(34, 24)
+	trunk_shape.shape = trunk_rect
+	trunk_body.add_child(trunk_shape)
+	tree.add_child(trunk_body)
+	add_child(tree)
 
 func _build_walls() -> void:
 	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"))
