@@ -309,10 +309,10 @@ func _solid_art(asset_name: String, center: Vector2, collision_size: Vector2, sc
 	add_child(sprite)
 
 func _build_trees() -> void:
-	_add_tree("tree_a.png", Vector2(230, 390), 0.24)
-	_add_tree("tree_b.png", Vector2(1710, 390), 0.24)
-	_add_tree("tree_b.png", Vector2(250, 900), 0.24)
-	_add_tree("tree_a.png", Vector2(1680, 900), 0.24)
+	_add_tree("tree_a.png", Vector2(760, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(1260, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(620, 1060), 0.24)
+	_add_tree("tree_a.png", Vector2(1320, 1060), 0.24)
 
 func _add_tree(asset_name: String, base_position: Vector2, art_scale: float) -> void:
 	var art := ArtPack.texture(asset_name)
