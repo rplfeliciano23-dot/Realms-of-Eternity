@@ -74,7 +74,7 @@ func setup(data: Dictionary) -> void:
 	local_line = String(data.get("local_line", ""))
 	farewell = String(data.get("farewell", ""))
 	pause_seconds = float(data.get("pause_seconds", 2.5))
-	speed = float(data.get("speed", 40.0))
+	speed = float(data.get("speed", 54.0))
 	global_position = data.get("pos", Vector2.ZERO)
 	waypoints.clear()
 	for w in data.get("waypoints", []):
@@ -127,6 +127,11 @@ func _build_visual(body_color: Color) -> void:
 	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.add_theme_color_override("font_color", Color("#d7b36a"))
 	add_child(name_label)
+
+func face_toward(world_position: Vector2) -> void:
+	var horizontal := world_position.x - global_position.x
+	if _character_sprite != null and absf(horizontal) > 3.0:
+		_character_sprite.flip_h = horizontal < 0.0
 
 func _build_area() -> void:
 	var area := Area2D.new()
