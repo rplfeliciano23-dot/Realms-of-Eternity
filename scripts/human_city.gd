@@ -536,7 +536,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar/coletar  •  Tab alternar alvo  •  J diário  •  I inventário  •  Portão sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "Analógico/toque ou WASD/setas mover  •  Interagir para conversar/coletar/examinar  •  Alvo alterna opções  •  J diário  •  I inventário", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
