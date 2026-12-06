@@ -2,7 +2,7 @@
 
 ## Estado atual confirmado
 
-O pacote de referência foi inventariado, mas os PNGs ainda não foram integrados às cenas. A inspeção do código da branch `main` encontrou visuais provisórios construídos com `ColorRect` em:
+O pacote de referência foi inventariado e agora possui uma cena isolada de validação que carrega os 28 PNGs diretamente do ZIP. Os PNGs ainda não foram integrados às cenas de gameplay. A inspeção do código da branch `main` encontrou visuais provisórios construídos com `ColorRect` em:
 
 - `scripts/player.gd`: corpo e cabeça do personagem são formas retangulares.
 - `scripts/human_city.gd`: elementos visuais e marcadores são construídos programaticamente com `ColorRect`.
@@ -70,13 +70,14 @@ Os nomes e aparências não devem ser usados para alterar a raça ou o papel de 
 
 ## Sequência recomendada
 
-1. **Cena de teste de arte:** importar uma cópia de cada categoria, validar escala, transparência, filtragem, pivôs e ordenação.
-2. **Terrenos:** testar as quatro texturas em repetição e definir tiles/escala de mundo.
-3. **Personagens:** substituir os retângulos do protagonista por sprites sem alterar movimento ou colisão.
-4. **Recursos:** substituir os nós provisórios por sprites mantendo coleta, alcance e regeneração.
-5. **NPCs:** aplicar retratos/sprites aos NPCs corretos e ajustar escala/posicionamento.
-6. **Construções e vegetação:** compor a cidade humana e o refúgio élfico com camadas e colisões próprias.
-7. **Interface:** avaliar o banner de origem e só depois definir ícones e elementos adicionais de UI.
+1. **Galeria de validação:** concluída. A cena `scenes/art_validation_lab.tscn` abriu os 28 PNGs diretamente do ZIP no Godot 4.7.2 em execução headless via GitHub Actions. Isso confirma leitura/decodificação, mas não valida escala final no mundo, pivôs, tiles ou colisões.
+2. **Cena de composição:** criada em `scenes/art_composition_lab.tscn`. Combina uma amostra de terreno urbano, personagem humano, árvore, casa e recurso de madeira, além de exibir as quatro texturas de terreno. A cena usa pivôs inferiores experimentais e ordenação Y em um nó separado. O GitHub Actions executou a cena com Godot 4.7.2 em modo headless com sucesso. Isso valida carregamento e execução da composição, mas ainda exige inspeção visual humana no editor/jogo para aprovar escala, contato com o chão e profundidade.
+3. **Terrenos:** testar as quatro texturas em repetição e definir tiles/escala de mundo.
+4. **Personagens:** substituir os retângulos do protagonista por sprites sem alterar movimento ou colisão.
+5. **Recursos:** substituir os nós provisórios por sprites mantendo coleta, alcance e regeneração.
+6. **NPCs:** aplicar retratos/sprites aos NPCs corretos e ajustar escala/posicionamento.
+7. **Construções e vegetação:** compor a cidade humana e o refúgio élfico com camadas e colisões próprias.
+8. **Interface:** avaliar o banner de origem e só depois definir ícones e elementos adicionais de UI.
 
 ## Critérios de conclusão
 
@@ -90,6 +91,6 @@ Os nomes e aparências não devem ser usados para alterar a raça ou o papel de 
 ## Pendências antes da integração completa
 
 - Confirmar licença/termos de uso do pacote.
-- Executar testes visuais dentro do Godot 4.7.2.
+- Revisar visualmente `scenes/art_composition_lab.tscn` em janela no Godot 4.7.2; o teste headless não substitui essa revisão.
 - Definir a escala-base do mundo e a resolução de referência.
 - Definir como serão fornecidas as animações de caminhada/ação, pois o pacote atual não contém spritesheets.
