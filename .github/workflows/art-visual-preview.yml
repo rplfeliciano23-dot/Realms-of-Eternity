@@ -1,0 +1,57 @@
+name: Capture art composition preview
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths:
+      - "assets/art/source/realms-art-pack.zip"
+      - "scenes/art_composition_lab.tscn"
+      - "scripts/tools/art_composition_lab.gd"
+      - "tools/capture_scene.gd"
+      - ".github/workflows/art-visual-preview.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  capture-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install virtual display and software OpenGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb libgl1-mesa-dri libglx-mesa0
+
+      - name: Set up Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Import project resources
+        run: godot --headless --editor --path . --quit
+
+      - name: Capture the actual rendered composition
+        run: |
+          mkdir -p artifacts
+          xvfb-run -a -s "-screen 0 1280x720x24" env LIBGL_ALWAYS_SOFTWARE=1 godot \
+            --path . \
+            --rendering-method gl_compatibility \
+            --audio-driver Dummy \
+            --resolution 1280x720 \
+            --script tools/capture_scene.gd -- \
+            res://scenes/art_composition_lab.tscn \
+            artifacts/art-composition.png
+
+      - name: Upload rendered preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: realms-art-composition-preview
+          path: artifacts/art-composition.png
+          if-no-files-found: error
+          retention-days: 14
