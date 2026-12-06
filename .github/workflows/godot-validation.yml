@@ -1,13 +1,10 @@
-name: Godot 4.7.2 validation
+name: Godot project validation
 
 on:
   push:
-    branches:
-      - main
-      - chore/audit-organization-and-validation
+    branches: [main, chore/audit-organization-and-validation]
   pull_request:
-    branches:
-      - main
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,30 +12,24 @@ permissions:
 
 jobs:
   validate:
-    name: Import and smoke test
+    name: Import and run project (Godot 4.7.2)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-
+    timeout-minutes: 15
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Download Godot 4.7.2
-        shell: bash
-        run: |
-          set -euo pipefail
-          curl --location --fail --retry 3 \
-            "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" \
-            --output /tmp/godot.zip
-          mkdir -p /tmp/godot
-          unzip -q /tmp/godot.zip -d /tmp/godot
-          GODOT_BIN="$(find /tmp/godot -maxdepth 1 -type f -name 'Godot_v4.7.2-stable_linux.x86_64' -print -quit)"
-          test -n "$GODOT_BIN"
-          chmod +x "$GODOT_BIN"
-          echo "GODOT_BIN=$GODOT_BIN" >> "$GITHUB_ENV"
+      - name: Install Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.7.2
+          use-dotnet: false
 
-      - name: Import project and parse resources
-        run: "$GODOT_BIN" --headless --editor --path . --quit
+      - name: Check project import and script parsing
+        run: godot --headless --editor --path . --quit
+
+      - name: Launch main scene headlessly
+        run: godot --headless --path . --quit-after 120
 
       - name: Run scene smoke tests
-        run: "$GODOT_BIN" --headless --path . res://tests/smoke_test.tscn
+        run: godot --headless --path . res://tests/smoke_test.tscn
