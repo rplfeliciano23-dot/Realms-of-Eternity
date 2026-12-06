@@ -25,6 +25,7 @@ def main():
     ap.add_argument("--zip", required=True)
     ap.add_argument("--markdown", required=True)
     ap.add_argument("--json", required=True)
+    ap.add_argument("--contact-sheet", required=True)
     args = ap.parse_args()
     archive = pathlib.Path(args.zip)
     raw = archive.read_bytes()
@@ -91,6 +92,28 @@ def main():
         lines += ["", "## Caminhos ignorados por segurança", ""] + [f"- `{n}`" for n in unsafe]
     lines += ["", "## Observações", ""] + [f"- {n}" for n in result["notes"]]
     pathlib.Path(args.markdown).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Build a visual overview from copies in memory; source files remain untouched.
+    from PIL import Image, ImageDraw, ImageFont
+    import io
+    cols, cell_w, cell_h = 4, 320, 350
+    rows = max(1, (len(images) + cols - 1) // cols)
+    sheet = Image.new("RGB", (cols * cell_w, rows * cell_h), "#263342")
+    draw = ImageDraw.Draw(sheet)
+    try:
+        font = ImageFont.truetype("DejaVuSans.ttf", 15)
+    except OSError:
+        font = ImageFont.load_default()
+    with zipfile.ZipFile(archive) as z:
+        for idx, rec in enumerate(images):
+            x, y = (idx % cols) * cell_w, (idx // cols) * cell_h
+            tile = Image.new("RGBA", (cell_w - 20, cell_h - 55), (43, 56, 70, 255))
+            with Image.open(io.BytesIO(z.read(rec["path"]))) as source:
+                art = source.convert("RGBA")
+                art.thumbnail((cell_w - 40, cell_h - 85), Image.Resampling.LANCZOS)
+                tile.alpha_composite(art, ((tile.width - art.width) // 2, (tile.height - art.height) // 2))
+            sheet.paste(tile.convert("RGB"), (x + 10, y + 8))
+            draw.text((x + 10, y + cell_h - 40), pathlib.PurePosixPath(rec["path"]).name, fill="white", font=font)
+    sheet.save(args.contact_sheet, format="PNG", optimize=True)
     print(f"Inventário concluído: {len(records)} arquivos, {len(images)} gráficos, {len(candidates)} candidatos a licença/créditos.")
 if __name__ == "__main__":
     main()

@@ -36,7 +36,8 @@ jobs:
           python tools/art_inventory.py \
             --zip assets/art/source/realms-art-pack.zip \
             --markdown art-pack-inventory.md \
-            --json art-pack-inventory.json
+            --json art-pack-inventory.json \
+            --contact-sheet art-pack-contact-sheet.png
       - name: Upload inventory report
         uses: actions/upload-artifact@v4
         with:
