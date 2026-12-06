@@ -7,6 +7,9 @@ on:
       - "assets/art/source/realms-art-pack.zip"
       - "scenes/art_validation_lab.tscn"
       - "scripts/tools/art_validation_lab.gd"
+      - "scenes/art_composition_lab.tscn"
+      - "scripts/tools/art_composition_lab.gd"
+      - "docs/art-composition-lab.md"
       - ".github/workflows/art-validation-lab.yml"
   push:
     branches: [art/visual-validation-lab]
@@ -31,3 +34,6 @@ jobs:
 
       - name: Load all reference PNGs from the original ZIP
         run: godot --headless --path . --scene scenes/art_validation_lab.tscn --quit-after 2
+
+      - name: Build isolated visual composition
+        run: godot --headless --path . --scene scenes/art_composition_lab.tscn --quit-after 2
