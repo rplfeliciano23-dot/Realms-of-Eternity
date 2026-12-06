@@ -33,6 +33,9 @@ func _ensure_input() -> void:
 	# I abre o inventário (scripts/inventory.gd); registado aqui para
 	# os mapas poderem abrir o inventário antes de ele existir.
 	_add_key_action("inventory", [KEY_I])
+	# M abre o mapa-múndi (scripts/world_map.gd); registado aqui para
+	# os mapas e a origem poderem abri-lo antes de ele existir.
+	_add_key_action("world_map", [KEY_M])
 
 func _add_key_action(action_name: String, keys: Array) -> void:
 	if not InputMap.has_action(action_name):
@@ -49,6 +52,17 @@ func _add_key_action(action_name: String, keys: Array) -> void:
 			InputMap.action_add_event(action_name, ev)
 
 func _build_visual() -> void:
+	# Sprite da arte (docs/visual_identity.md): humano ou elfo conforme
+	# a raça do personagem ativo. Sem textura, volta aos retângulos
+	# coloridos antigos (fallback, nunca cai por falta de arte).
+	var race := ""
+	if not GameState.active_character.is_empty():
+		race = String(GameState.active_character.get("race", ""))
+	var file_name := "player_elf.png" if race == "Elfo" else "player_human.png"
+	var tex := Art.load_texture(file_name)
+	if tex != null:
+		add_child(Art.fit_sprite(tex, Vector2(44, 52)))
+		return
 	var body := ColorRect.new()
 	body.color = Color("#d7b36a")
 	body.size = Vector2(32, 44)

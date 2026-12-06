@@ -8,8 +8,10 @@ var name_input: LineEdit
 var status_label: Label
 var content: VBoxContainer
 var journal: Control = null
+var world_map: Control = null
 
 func _ready() -> void:
+	_ensure_world_map_action()
 	_build_shell()
 	if not GameState.active_character.is_empty(): _show_origin()
 	else: _show_creation()
@@ -19,6 +21,20 @@ func _build_shell() -> void:
 	background.color = BG
 	background.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(background)
+	# Panorâmica de origem (docs/visual_identity.md): cidade humana e
+	# floresta élfica. Sem a textura, fica só a cor de fundo escura.
+	var banner_tex := Art.load_texture("origin_banner.png")
+	if banner_tex != null:
+		var banner := TextureRect.new()
+		banner.texture = banner_tex
+		banner.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		banner.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		banner.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+		add_child(banner)
+		var shade := ColorRect.new()
+		shade.color = Color(0, 0, 0, 0.45)
+		shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+		add_child(shade)
 	var margin := MarginContainer.new()
 	margin.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	for key in ["left", "right"]: margin.add_theme_constant_override("margin_" + key, 48)
@@ -109,6 +125,9 @@ func _show_origin() -> void:
 	var journal_button := _button("Ver registro da jornada")
 	journal_button.pressed.connect(_open_journal)
 	content.add_child(journal_button)
+	var map_button := _button("Mapa-múndi (M)")
+	map_button.pressed.connect(_open_world_map)
+	content.add_child(map_button)
 	var explore := _button("Explorar os arredores")
 	explore.pressed.connect(_show_exploration)
 	content.add_child(explore)
@@ -132,6 +151,40 @@ func _open_journal() -> void:
 
 func _on_journal_closed() -> void:
 	journal = null
+	content.visible = true
+
+# Mapa-múndi (Etapa 1): abre por cima da tela de origem e volta a ela
+# ao fechar, sem reconstruir o conteúdo por baixo. A tecla M abre-o
+# quando não há diário nem mapa-múndi aberto.
+func _process(_delta: float) -> void:
+	if journal != null and is_instance_valid(journal):
+		return
+	if world_map != null and is_instance_valid(world_map):
+		return
+	if Input.is_action_just_pressed("world_map"):
+		_open_world_map()
+
+func _ensure_world_map_action() -> void:
+	if not InputMap.has_action("world_map"):
+		InputMap.add_action("world_map")
+		var ev := InputEventKey.new()
+		ev.keycode = KEY_M
+		ev.physical_keycode = KEY_M
+		InputMap.action_add_event("world_map", ev)
+
+func _open_world_map() -> void:
+	if world_map != null and is_instance_valid(world_map):
+		return
+	if journal != null and is_instance_valid(journal):
+		return
+	world_map = load("res://scripts/world_map.gd").new()
+	world_map.name = "WorldMap"
+	add_child(world_map)
+	world_map.closed.connect(_on_world_map_closed)
+	content.visible = false
+
+func _on_world_map_closed() -> void:
+	world_map = null
 	content.visible = true
 
 func _show_exploration() -> void:

@@ -31,6 +31,7 @@
 - [ ] Combate e consequências persistentes.
 - [ ] Progressão por prática e conhecimento.
 - [ ] Novas raças, regiões, cidades, vilas e castelos.
+  - [x] Etapa 1 (2026-12-06, só no clone local): Floresta da Travessia (2560×1920) a ligar o Portão da Cidade Humana à Trilha do Refúgio Élfico, estrada até ao marco "Fim da Estrada" e só trilha daí em diante, primeira masmorra escondida com sala interior, tela de mapa-múndi (M), desenho do mundo em `docs/world_map.md`. Testes: importação + 180 frames das 5 cenas e runtime ALL_PASS, 268 checks.
 - [ ] Ecossistemas, criaturas e relações entre povos.
 
 ## Critério de qualidade

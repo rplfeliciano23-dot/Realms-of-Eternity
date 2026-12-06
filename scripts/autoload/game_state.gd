@@ -15,6 +15,13 @@ const RACES := {
 var active_character: Dictionary = {}
 var legacies: Array[Dictionary] = []
 var world_events: Array[Dictionary] = []
+# Ponto de entrada ao trocar de mapa (Etapa 1 — mapa-múndi).
+# Transitório: NÃO é persistido no save (não entra em _save_world
+# nem em _load_world) e não muda a versão 1. Quem sai de um mapa
+# define pending_spawn para o mapa de destino antes de mudar de cena;
+# o mapa de destino usa-o no _build_player e limpa-o logo a seguir.
+# (-1, -1) significa "spawn padrão do mapa".
+var pending_spawn: Vector2 = Vector2(-1, -1)
 # Memória dos NPCs sobre o personagem ativo (Marco 3).
 # npc_memories[npc_id] = {"character_id": ..., "character_name": ..., "talks": int, "last_talked_at": ...}
 # A memória é do personagem ativo: um novo personagem começa do zero com

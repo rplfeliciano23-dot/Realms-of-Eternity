@@ -89,16 +89,23 @@ func _build_visual(body_color: Color) -> void:
 	capsule.height = 40.0
 	shape.shape = capsule
 	add_child(shape)
-	var body := ColorRect.new()
-	body.color = body_color
-	body.size = Vector2(32, 44)
-	body.position = Vector2(-16, -22)
-	add_child(body)
-	var head := ColorRect.new()
-	head.color = Color("#e8c98a")
-	head.size = Vector2(20, 14)
-	head.position = Vector2(-10, -20)
-	add_child(head)
+	# Sprite da arte (docs/visual_identity.md): um por NPC, reconhecível
+	# pelo papel. Sem textura, volta aos retângulos coloridos antigos.
+	var sprite_file := _sprite_file()
+	var tex: Texture2D = Art.load_texture(sprite_file) if sprite_file != "" else null
+	if tex != null:
+		add_child(Art.fit_sprite(tex, Vector2(44, 52)))
+	else:
+		var body := ColorRect.new()
+		body.color = body_color
+		body.size = Vector2(32, 44)
+		body.position = Vector2(-16, -22)
+		add_child(body)
+		var head := ColorRect.new()
+		head.color = Color("#e8c98a")
+		head.size = Vector2(20, 14)
+		head.position = Vector2(-10, -20)
+		add_child(head)
 	var name_label := Label.new()
 	name_label.text = npc_name
 	name_label.position = Vector2(-48, -58)
@@ -107,6 +114,18 @@ func _build_visual(body_color: Color) -> void:
 	name_label.add_theme_font_size_override("font_size", 14)
 	name_label.add_theme_color_override("font_color", Color("#d7b36a"))
 	add_child(name_label)
+
+func _sprite_file() -> String:
+	match npc_id:
+		"mercadora_marta":
+			return "marta.png"
+		"ferreiro_borin":
+			return "borin.png"
+		"ancia_elowen":
+			return "elowen.png"
+		"arqueira_luthien":
+			return "luthien.png"
+	return ""
 
 func _build_area() -> void:
 	var area := Area2D.new()

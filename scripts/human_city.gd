@@ -5,7 +5,8 @@ extends Node2D
 ## Conteúdo: muralhas, ruas, praça com fonte, mercado, oficina do ferreiro,
 ## casas e o portão sul. Interação com a tecla E (Area2D).
 ## O portão é a transição de saída: primeiro E mostra o botão de saída,
-## um segundo E (ou o botão) volta para a cena principal (origem).
+## um segundo E (ou o botão) segue para a Floresta da Travessia
+## (Etapa 1); o botão "Voltar" do HUD continua a voltar à origem.
 ## Marco 3: dois NPCs com rotina e diálogo contextual (scripts/npc.gd) —
 ## Marta, mercadora do mercado, e Borin, ferreiro. Conversar (E) abre
 ## o painel de diálogo; E avança as falas e Esc fecha. A rotina do NPC
@@ -60,6 +61,8 @@ var journal: Control = null
 var journal_open := false
 var inventory: Control = null
 var inventory_open := false
+var world_map: Control = null
+var world_map_open := false
 var hud: CanvasLayer = null
 var clock_label: Label = null
 var ambient: WorldAmbient = null
@@ -111,7 +114,7 @@ const INTERACTABLES := [
 	{
 		"id": "portao", "title": "Portão da Cidade", "pos": Vector2(960, 1150),
 		"place": "Portão da Cidade Humana",
-		"description": "Portão da Cidade: a saída sul, guardada e aberta para as rotas comerciais. Além dele ficam as terras desconhecidas.",
+		"description": "Portão da Cidade: a saída sul, guardada e aberta para as rotas comerciais. Além dele fica a Floresta da Travessia, e a estrada que a atravessa até ao Refúgio Élfico.",
 		"deed": "",
 	},
 ]
@@ -172,6 +175,11 @@ func _ready() -> void:
 	_build_hud()
 	_build_ambient()
 	_update_info()
+	# Entrar no lugar é descobri-lo (docs/world_map.md §5.2): regista
+	# a visita ao entrar, como a floresta e a sala da masmorra fazem.
+	# (Antes, só a tela de origem registava a cidade — um elfo a entrar
+	# na Cidade Humana ficava sem a visita no save e no mapa-múndi.)
+	GameState.record_visit("Cidade Humana")
 
 func _process(_delta: float) -> void:
 	# Com o diário aberto, é ele que trata Esc/J; o mapa fica parado
@@ -187,6 +195,13 @@ func _process(_delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("inventory"):
 		open_inventory()
+		return
+	# Com o mapa-múndi aberto, é ele que trata Esc/M; o mapa fica
+	# parado (jogador e NPCs sem física) até o mapa-múndi fechar.
+	if world_map_open:
+		return
+	if Input.is_action_just_pressed("world_map"):
+		open_world_map()
 		return
 	if dialogue_open:
 		if Input.is_action_just_pressed("interact"):
@@ -215,7 +230,7 @@ func _rect(parent: Node, pos: Vector2, size: Vector2, color: Color) -> ColorRect
 	parent.add_child(r)
 	return r
 
-func _solid_rect(pos: Vector2, size: Vector2, color: Color) -> StaticBody2D:
+func _solid_rect(pos: Vector2, size: Vector2, color: Color, texture: Texture2D = null, tex_modulate: Color = Color.WHITE, tiled: bool = false) -> StaticBody2D:
 	var body := StaticBody2D.new()
 	body.position = pos + size / 2.0
 	var shape := CollisionShape2D.new()
@@ -223,11 +238,25 @@ func _solid_rect(pos: Vector2, size: Vector2, color: Color) -> StaticBody2D:
 	rect_shape.size = size
 	shape.shape = rect_shape
 	body.add_child(shape)
-	var visual := ColorRect.new()
-	visual.position = -size / 2.0
-	visual.size = size
-	visual.color = color
-	body.add_child(visual)
+	if texture != null and tiled:
+		# Textura repetida por todo o retângulo (ex.: muralhas).
+		var spr := Sprite2D.new()
+		spr.texture = texture
+		spr.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+		spr.region_enabled = true
+		spr.region_rect = Rect2(Vector2.ZERO, size)
+		spr.modulate = tex_modulate
+		body.add_child(spr)
+	elif texture != null:
+		# Arte do jogo (docs/visual_identity.md): cabe no retângulo
+		# sem distorcer; a colisão não muda.
+		body.add_child(Art.fit_sprite(texture, size, tex_modulate))
+	else:
+		var visual := ColorRect.new()
+		visual.position = -size / 2.0
+		visual.size = size
+		visual.color = color
+		body.add_child(visual)
 	add_child(body)
 	return body
 
@@ -241,36 +270,49 @@ func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Col
 	return label
 
 func _build_ground() -> void:
-	_rect(self, Vector2.ZERO, MAP_SIZE, Color("#5d6b4f"))
-	# Ruas de pedra: uma horizontal e uma vertical, cruzando na praça.
-	_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8d8578"))
-	_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8d8578"))
-	# Praça central.
-	_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#a89a7d"))
+	# Chão com textura (docs/visual_identity.md); sem textura, voltam
+	# os retângulos coloridos antigos.
+	var ground := Art.load_texture("ground_city.png")
+	var street := Art.load_texture("ground_street.png")
+	if ground != null:
+		Art.tiled_rect(self, Vector2.ZERO, MAP_SIZE, ground)
+	else:
+		_rect(self, Vector2.ZERO, MAP_SIZE, Color("#5d6b4f"))
+	if street != null:
+		# Ruas de pedra e praça central.
+		Art.tiled_rect(self, Vector2(0, 600), Vector2(1920, 140), street)
+		Art.tiled_rect(self, Vector2(890, 0), Vector2(140, 1280), street)
+		Art.tiled_rect(self, Vector2(820, 530), Vector2(280, 280), street)
+	else:
+		_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8d8578"))
+		_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8d8578"))
+		_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#a89a7d"))
 
 func _build_walls() -> void:
-	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"))
-	_solid_rect(Vector2(0, MAP_SIZE.y - WALL), Vector2(1920, WALL), Color("#5a5148"))
-	_solid_rect(Vector2(0, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"))
-	_solid_rect(Vector2(MAP_SIZE.x - WALL, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"))
+	var wall_tex := Art.load_texture("ground_street.png")
+	var dark := Color(0.45, 0.45, 0.45)
+	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"), wall_tex, dark, true)
+	_solid_rect(Vector2(0, MAP_SIZE.y - WALL), Vector2(1920, WALL), Color("#5a5148"), wall_tex, dark, true)
+	_solid_rect(Vector2(0, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"), wall_tex, dark, true)
+	_solid_rect(Vector2(MAP_SIZE.x - WALL, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"), wall_tex, dark, true)
 	_label(self, "MURALHA NORTE", Vector2(860, 12), 16, Color("#d7b36a"))
 
 func _build_buildings() -> void:
 	# Mercado, a oeste da praça.
-	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#8a5a3a"))
+	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#8a5a3a"), Art.load_texture("market.png"))
 	_label(self, "MERCADO", Vector2(390, 350), 22, Color("#f2eee5"))
 	# Oficina do ferreiro, a leste da praça.
-	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#6a6a72"))
+	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#6a6a72"), Art.load_texture("forge.png"))
 	_label(self, "OFICINA", Vector2(1410, 350), 22, Color("#f2eee5"))
-	# Casas ao sul.
-	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#7a6a4a"))
+	# Casas ao sul (a mesma arte, com uma ligeira variação de cor).
+	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#7a6a4a"), Art.load_texture("house.png"))
 	_label(self, "CASA", Vector2(370, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#5a6a7a"))
+	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#5a6a7a"), Art.load_texture("house.png"), Color(0.9, 0.95, 1.05))
 	_label(self, "CASA", Vector2(790, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(1360, 880), Vector2(260, 180), Color("#7a5a5a"))
+	_solid_rect(Vector2(1360, 880), Vector2(260, 180), Color("#7a5a5a"), Art.load_texture("house.png"), Color(1.05, 0.95, 0.9))
 	_label(self, "CASA", Vector2(1450, 950), 18, Color("#f2eee5"))
 	# Fonte da praça (sólida, no centro-norte da praça).
-	_solid_rect(Vector2(915, 455), Vector2(90, 90), Color("#4a7a9a"))
+	_solid_rect(Vector2(915, 455), Vector2(90, 90), Color("#4a7a9a"), Art.load_texture("fountain.png"))
 	_label(self, "FONTE", Vector2(925, 485), 16, Color("#f2eee5"))
 	# Portão sul: porta visual na muralha, com colisão própria.
 	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#3a2f22"))
@@ -280,8 +322,14 @@ func _build_memorial() -> void:
 	# Memorial dos Caídos (Marco 3 — reações a legados): laje de pedra
 	# a sudoeste da praça, perto da fonte. Não é sólido: o jogador
 	# aproxima-se para prestar homenagem com E.
-	_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
-	_rect(self, Vector2(730, 740), Vector2(60, 12), Color("#8a8a92"))
+	var tex := Art.load_texture("memorial.png")
+	if tex != null:
+		var spr := Art.fit_sprite(tex, Vector2(60, 80))
+		spr.position = Vector2(760, 780)
+		add_child(spr)
+	else:
+		_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
+		_rect(self, Vector2(730, 740), Vector2(60, 12), Color("#8a8a92"))
 	_label(self, "MEMORIAL", Vector2(725, 830), 15, Color("#d7b36a"))
 
 func _build_player() -> void:
@@ -294,7 +342,13 @@ func _build_player() -> void:
 	capsule.height = 40.0
 	shape.shape = capsule
 	player.add_child(shape)
-	player.position = Vector2(960, 700)
+	# Ponto de entrada ao trocar de mapa (Etapa 1): vindo da floresta,
+	# o jogador aparece junto ao portão; senão, o spawn padrão.
+	if GameState.pending_spawn.x >= 0.0:
+		player.position = GameState.pending_spawn
+		GameState.pending_spawn = Vector2(-1, -1)
+	else:
+		player.position = Vector2(960, 700)
 	add_child(player)
 	camera = Camera2D.new()
 	camera.name = "Camera2D"
@@ -358,20 +412,26 @@ func _build_hud() -> void:
 	clock_label = _label(top_bar, "", Vector2(640, 15), 16, Color("#d7b36a"))
 	var journal_button := Button.new()
 	journal_button.text = "Diário (J)"
-	journal_button.position = Vector2(880, 8)
-	journal_button.custom_minimum_size = Vector2(110, 40)
+	journal_button.position = Vector2(840, 8)
+	journal_button.custom_minimum_size = Vector2(100, 40)
 	journal_button.pressed.connect(open_journal)
 	top_bar.add_child(journal_button)
 	var inventory_button := Button.new()
 	inventory_button.text = "Inventário (I)"
-	inventory_button.position = Vector2(1000, 8)
-	inventory_button.custom_minimum_size = Vector2(140, 40)
+	inventory_button.position = Vector2(946, 8)
+	inventory_button.custom_minimum_size = Vector2(120, 40)
 	inventory_button.pressed.connect(open_inventory)
 	top_bar.add_child(inventory_button)
+	var map_button := Button.new()
+	map_button.text = "Mapa (M)"
+	map_button.position = Vector2(1072, 8)
+	map_button.custom_minimum_size = Vector2(90, 40)
+	map_button.pressed.connect(open_world_map)
+	top_bar.add_child(map_button)
 	var back := Button.new()
 	back.text = "Voltar"
-	back.position = Vector2(1150, 8)
-	back.custom_minimum_size = Vector2(104, 40)
+	back.position = Vector2(1168, 8)
+	back.custom_minimum_size = Vector2(96, 40)
 	back.pressed.connect(_return_to_main)
 	top_bar.add_child(back)
 	var bottom_bar := ColorRect.new()
@@ -379,7 +439,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar/coletar  •  Tab alternar alvo  •  J diário  •  I inventário  •  Portão sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar/coletar  •  Tab alternar alvo  •  J diário  •  I inventário  •  M mapa-múndi  •  Portão sul leva à Floresta da Travessia", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
@@ -393,11 +453,11 @@ func _build_hud() -> void:
 	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	desc_label.visible = false
 	gate_button = Button.new()
-	gate_button.text = "Sair pelo portão — voltar à origem"
+	gate_button.text = "Sair pelo portão — Floresta da Travessia"
 	gate_button.position = Vector2(440, 440)
 	gate_button.custom_minimum_size = Vector2(400, 48)
 	gate_button.visible = false
-	gate_button.pressed.connect(_return_to_main)
+	gate_button.pressed.connect(_go_to_forest)
 	hud.add_child(gate_button)
 	# Painel de diálogo com NPCs (Marco 3).
 	dialogue_bg = ColorRect.new()
@@ -527,7 +587,7 @@ func _kind_label(kind: String, nearest_npc: NPC, nearest_place: Dictionary, near
 # anda e as distâncias mudam. O lugar e o nó por perto ficam guardados
 # mesmo quando o alvo é outro, para o Tab voltar a eles.
 func _refresh_prompt() -> void:
-	if dialogue_open or journal_open or inventory_open:
+	if dialogue_open or journal_open or inventory_open or world_map_open:
 		return
 	if nearby_npcs.is_empty() and nearby_places.is_empty() and nearby_nodes.is_empty():
 		selected_kind = ""
@@ -606,7 +666,7 @@ func _refresh_prompt() -> void:
 # nó -> NPC...). A escolha fica até o jogador sair do alcance ou
 # fechar um diálogo.
 func _switch_target() -> void:
-	if dialogue_open or journal_open or inventory_open:
+	if dialogue_open or journal_open or inventory_open or world_map_open:
 		return
 	var kinds := _kinds_present(current_npc, current, current_node)
 	if kinds.size() < 2:
@@ -681,7 +741,7 @@ func try_interact() -> bool:
 	if String(current["id"]) == "portao":
 		GameState.record_visit(place)
 		if gate_armed:
-			_return_to_main()
+			_go_to_forest()
 			return true
 		gate_armed = true
 		desc_label.text = String(current["description"])
@@ -765,11 +825,18 @@ func _pay_respects() -> void:
 func _return_to_main() -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
+# Saída pelo portão (Etapa 1): segue para a Floresta da Travessia,
+# com o spawn junto à entrada sul da floresta. O botão "Voltar" do
+# HUD continua a voltar à origem (ver _return_to_main).
+func _go_to_forest() -> void:
+	GameState.pending_spawn = Vector2(1280, 1780)
+	get_tree().change_scene_to_file("res://scenes/forest_crossing.tscn")
+
 # Diário (Marco 3): abre por cima do mapa e volta ao mesmo mapa ao
 # fechar, sem mexer na posição do jogador. Enquanto está aberto, o
 # jogador e os NPCs ficam parados (física desligada).
 func open_journal() -> void:
-	if journal_open or dialogue_open:
+	if journal_open or dialogue_open or world_map_open:
 		return
 	journal = load("res://scripts/journal.gd").new()
 	journal.name = "Journal"
@@ -794,7 +861,7 @@ func _on_journal_closed() -> void:
 # jogador e os NPCs ficam parados (física desligada) e o relógio pausa,
 # como com o diário.
 func open_inventory() -> void:
-	if inventory_open or dialogue_open or journal_open:
+	if inventory_open or dialogue_open or journal_open or world_map_open:
 		return
 	inventory = load("res://scripts/inventory.gd").new()
 	inventory.name = "Inventory"
@@ -810,6 +877,30 @@ func open_inventory() -> void:
 func _on_inventory_closed() -> void:
 	inventory = null
 	inventory_open = false
+	player.set_physics_process(true)
+	for npc in npcs:
+		npc.set_physics_process(true)
+
+# Mapa-múndi (Etapa 1): abre por cima do mapa e volta ao mesmo mapa ao
+# fechar, sem mexer na posição do jogador. Enquanto está aberto, o
+# jogador e os NPCs ficam parados (física desligada), como com o diário.
+func open_world_map() -> void:
+	if world_map_open or dialogue_open or journal_open or inventory_open:
+		return
+	world_map = load("res://scripts/world_map.gd").new()
+	world_map.name = "WorldMap"
+	# O mapa-múndi fica por cima de tudo dentro do HUD (CanvasLayer).
+	hud.add_child(world_map)
+	world_map.closed.connect(_on_world_map_closed)
+	world_map_open = true
+	player.set_physics_process(false)
+	player.velocity = Vector2.ZERO
+	for npc in npcs:
+		npc.set_physics_process(false)
+
+func _on_world_map_closed() -> void:
+	world_map = null
+	world_map_open = false
 	player.set_physics_process(true)
 	for npc in npcs:
 		npc.set_physics_process(true)

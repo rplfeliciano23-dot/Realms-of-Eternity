@@ -111,6 +111,13 @@ func _build_visual() -> void:
 	_visual.name = "Visual"
 	add_child(_visual)
 	var mat_color: Color = Materials.color_of(material_id)
+	# Sprite da arte (docs/visual_identity.md): um por material. Sem
+	# textura, volta ao desenho de retângulos antigo (fallback).
+	var tex := Art.load_texture(Materials.art_file(material_id))
+	if tex != null:
+		_visual.add_child(Art.fit_sprite(tex, Vector2(56, 56)))
+		_build_marker(mat_color)
+		return
 	match material_id:
 		Materials.WOOD:
 			# Árvore pequena: tronco e copa.
@@ -146,6 +153,9 @@ func _build_visual() -> void:
 			c2.rotation = -0.4
 		_:
 			_rect(_visual, Vector2(-16, -16), Vector2(32, 32), mat_color)
+	_build_marker(mat_color)
+
+func _build_marker(mat_color: Color) -> void:
 	# Marcador na cor do material, para o jogador ver onde coletar.
 	var marker := ColorRect.new()
 	marker.color = mat_color

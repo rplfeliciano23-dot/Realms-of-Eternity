@@ -57,6 +57,21 @@ const DEFS := {
 
 const ALL: Array[String] = [WOOD, STONE, IRON, HERBS, MUSHROOM, CRYSTAL]
 
+# Ficheiro de arte de cada material (assets/art/ — ver
+# docs/visual_identity.md). Os ids dos materiais são em português e
+# os ficheiros em inglês, por isso o mapa vive aqui e não espalhado.
+const ART_FILES := {
+	WOOD: "node_wood.png",
+	STONE: "node_stone.png",
+	IRON: "node_iron.png",
+	HERBS: "node_herbs.png",
+	MUSHROOM: "node_mushroom.png",
+	CRYSTAL: "node_crystal.png",
+}
+
+static func art_file(material_id: String) -> String:
+	return String(ART_FILES.get(material_id, ""))
+
 static func display_name(material_id: String) -> String:
 	var def: Dictionary = DEFS.get(material_id, {})
 	return String(def.get("name", material_id))
