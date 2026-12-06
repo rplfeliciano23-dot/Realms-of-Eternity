@@ -39,6 +39,8 @@ func _build_backdrop() -> void:
 	background.position = Vector2.ZERO
 	background.size = VIEW_SIZE
 	background.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Mantém o fundo atrás da textura de terreno e de todos os elementos.
+	background.z_index = -100
 	add_child(background)
 
 func _load_required_assets() -> bool:
