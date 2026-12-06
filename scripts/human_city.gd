@@ -251,19 +251,30 @@ func _add_tiled_art(asset_name: String, world_pos: Vector2, area_size: Vector2, 
 	if art == null:
 		_rect(self, world_pos, area_size, Color("#5d6b4f"))
 		return
-	# TextureRect.STRETCH_TILE repete a textura por toda a área; Sprite2D.region
-	# não cria uma superfície repetida maior que o PNG de origem.
-	var tile := TextureRect.new()
-	tile.name = "Terrain_" + asset_name.get_basename()
-	tile.texture = art
-	tile.position = world_pos
-	tile.size = area_size
-	tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	tile.stretch_mode = TextureRect.STRETCH_TILE
-	tile.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	tile.z_index = layer
-	add_child(tile)
+	# Monta uma textura final com exatamente a dimensão solicitada.
+	# Isso evita que controles TextureRect ou regiões de Sprite2D ampliem
+	# visualmente o caminho por causa do tamanho intrínseco do PNG.
+	var source := art.get_image()
+	var target_width := maxi(1, roundi(area_size.x))
+	var target_height := maxi(1, roundi(area_size.y))
+	var tiled := Image.create(target_width, target_height, false, source.get_format())
+	for y in range(0, target_height, source.get_height()):
+		for x in range(0, target_width, source.get_width()):
+			var copy_width := mini(source.get_width(), target_width - x)
+			var copy_height := mini(source.get_height(), target_height - y)
+			tiled.blit_rect(
+				source,
+				Rect2i(0, 0, copy_width, copy_height),
+				Vector2i(x, y)
+			)
+	var sprite := Sprite2D.new()
+	sprite.name = "Terrain_" + asset_name.get_basename()
+	sprite.texture = ImageTexture.create_from_image(tiled)
+	sprite.centered = false
+	sprite.position = world_pos
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.z_index = layer
+	add_child(sprite)
 
 func _solid_art(asset_name: String, center: Vector2, collision_size: Vector2, scale_value: float, node_name: String) -> void:
 	var body := StaticBody2D.new()
