@@ -1,0 +1,314 @@
+extends Node2D
+## Refúgio Élfico — segundo mapa jogável (Marco 2).
+## Mapa de 1920x1280, maior que a viewport de 1280x720, construído só com
+## formas e cores desenhadas por código (sem assets externos).
+## Identidade própria de floresta, diferente da Cidade Humana urbana:
+## chão verde de floresta, clareiras, trilhas vivas, árvores densas e
+## moradias integradas às árvores. Conteúdo: Árvore Anciã central,
+## Biblioteca das Folhas, Oficina de Arcos, Clareira da Lua e a Trilha
+## de Saída ao sul. Interação com a tecla E (Area2D).
+## A trilha é a transição de saída: primeiro E mostra o botão de saída,
+## um segundo E (ou o botão) volta para a cena principal (origem).
+
+const MAP_SIZE := Vector2(1920, 1280)
+const WALL := 48.0
+const MAIN_SCENE := "res://scenes/main.tscn"
+
+var player: CharacterBody2D
+var camera: Camera2D
+var info_label: Label
+var hint_label: Label
+var prompt_label: Label
+var desc_label: Label
+var desc_bg: ColorRect
+var exit_button: Button
+var current: Dictionary = {}
+var exit_armed := false
+
+# Cada interativo: id, título, posição, descrição, lugar registado no save
+# e um feito opcional (só a Árvore Anciã dá um feito, e só uma vez).
+const INTERACTABLES := [
+	{
+		"id": "arvore", "title": "Árvore Anciã", "pos": Vector2(960, 520),
+		"place": "Árvore Anciã",
+		"description": "Árvore Anciã: o coração do refúgio. Seu tronco guarda as marcas de gerações de elfos, e suas folhas sussurram as histórias da floresta.",
+		"deed": "Conheceu a Árvore Anciã",
+	},
+	{
+		"id": "biblioteca", "title": "Biblioteca das Folhas", "pos": Vector2(450, 540),
+		"place": "Biblioteca das Folhas",
+		"description": "Biblioteca das Folhas: pergaminhos e mapas guardados entre galhos vivos. Aqui se aprende a história dos povos e os caminhos da floresta.",
+		"deed": "",
+	},
+	{
+		"id": "oficina", "title": "Oficina de Arcos", "pos": Vector2(1470, 540),
+		"place": "Oficina de Arcos",
+		"description": "Oficina de Arcos: madeira flexível, cordas de fibra e pontas afiadas. Os arcos élficos nascem do equilíbrio entre a árvore e o artesão.",
+		"deed": "",
+	},
+	{
+		"id": "clareira", "title": "Clareira da Lua", "pos": Vector2(1470, 960),
+		"place": "Clareira da Lua",
+		"description": "Clareira da Lua: um círculo aberto onde a luz da lua alcança o chão da floresta. À noite, os elfos se reúnem aqui para contar histórias.",
+		"deed": "",
+	},
+	{
+		"id": "trilha", "title": "Trilha de Saída", "pos": Vector2(960, 1150),
+		"place": "Trilha de Saída do Refúgio Élfico",
+		"description": "Trilha de Saída: o caminho que deixa o refúgio e desce para as terras além da floresta. O refúgio fica para trás, mas a floresta acompanha quem parte.",
+		"deed": "",
+	},
+]
+
+func _ready() -> void:
+	_build_ground()
+	_build_forest_edge()
+	_build_trees()
+	_build_dwellings()
+	_build_player()
+	_build_interactables()
+	_build_hud()
+	_update_info()
+
+func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("interact"):
+		try_interact()
+
+# ---------------------------------------------------------------- construção
+
+func _rect(parent: Node, pos: Vector2, size: Vector2, color: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.position = pos
+	r.size = size
+	r.color = color
+	parent.add_child(r)
+	return r
+
+func _solid_rect(pos: Vector2, size: Vector2, color: Color) -> StaticBody2D:
+	var body := StaticBody2D.new()
+	body.position = pos + size / 2.0
+	var shape := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	rect_shape.size = size
+	shape.shape = rect_shape
+	body.add_child(shape)
+	var visual := ColorRect.new()
+	visual.position = -size / 2.0
+	visual.size = size
+	visual.color = color
+	body.add_child(visual)
+	add_child(body)
+	return body
+
+func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Color = Color("#f2eee5")) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = pos
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+func _build_ground() -> void:
+	_rect(self, Vector2.ZERO, MAP_SIZE, Color("#2e4a2f"))
+	# Manchas de mata mais clara e mais escura.
+	_rect(self, Vector2(120, 120), Vector2(500, 300), Color("#35592f"))
+	_rect(self, Vector2(1300, 120), Vector2(500, 300), Color("#28452b"))
+	_rect(self, Vector2(120, 900), Vector2(500, 280), Color("#28452b"))
+	_rect(self, Vector2(1300, 900), Vector2(500, 280), Color("#35592f"))
+	# Trilhas vivas de terra: uma horizontal e uma vertical, cruzando na clareira central.
+	_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8a7a5a"))
+	_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8a7a5a"))
+	# Clareira central.
+	_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#6a9a4f"))
+	# Clareira da Lua, a sudeste.
+	_rect(self, Vector2(1300, 850), Vector2(340, 220), Color("#7ab06a"))
+
+func _build_forest_edge() -> void:
+	# A borda do mapa é a própria floresta densa: sólida, como a muralha humana.
+	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#1e3d24"))
+	_solid_rect(Vector2(0, MAP_SIZE.y - WALL), Vector2(1920, WALL), Color("#1e3d24"))
+	_solid_rect(Vector2(0, 0), Vector2(WALL, MAP_SIZE.y), Color("#1e3d24"))
+	_solid_rect(Vector2(MAP_SIZE.x - WALL, 0), Vector2(WALL, MAP_SIZE.y), Color("#1e3d24"))
+	_label(self, "FLORESTA DENSA", Vector2(850, 12), 16, Color("#d7b36a"))
+
+func _tree(pos: Vector2) -> void:
+	# Árvore sólida: tronco/copa escura com copa mais clara por cima.
+	var body := _solid_rect(pos, Vector2(64, 64), Color("#2a4a26"))
+	var canopy := ColorRect.new()
+	canopy.color = Color("#3f6b35")
+	canopy.size = Vector2(96, 44)
+	canopy.position = Vector2(-16, -52)
+	body.add_child(canopy)
+
+func _build_trees() -> void:
+	# Árvores densas espalhadas, fora das trilhas, da clareira central
+	# e dos pontos de interação. A Árvore Anciã é construída à parte.
+	for pos in [
+		Vector2(200, 150), Vector2(620, 150), Vector2(1200, 150), Vector2(1700, 150),
+		Vector2(200, 700), Vector2(1700, 650), Vector2(300, 1050), Vector2(1550, 1150),
+		Vector2(650, 1000), Vector2(1150, 850),
+	]:
+		_tree(pos)
+
+func _build_dwellings() -> void:
+	# Árvore Anciã, ao centro-norte: tronco largo e sólido.
+	_solid_rect(Vector2(880, 300), Vector2(160, 160), Color("#4a3520"))
+	_label(self, "ÁRVORE ANCIÃ", Vector2(885, 370), 20, Color("#d7b36a"))
+	# Biblioteca das Folhas, a oeste.
+	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#3a5a3a"))
+	_label(self, "BIBLIOTECA", Vector2(370, 350), 22, Color("#f2eee5"))
+	# Oficina de Arcos, a leste.
+	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#5a4a2a"))
+	_label(self, "OFICINA", Vector2(1410, 350), 22, Color("#f2eee5"))
+	# Moradias nas árvores, ao sul.
+	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#2f4a3a"))
+	_label(self, "MORADIA", Vector2(345, 950), 18, Color("#f2eee5"))
+	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#4a3a5a"))
+	_label(self, "MORADIA", Vector2(765, 950), 18, Color("#f2eee5"))
+	# Trilha de saída: caminho visual na borda sul, com colisão própria.
+	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#6a5a3a"))
+	_label(self, "TRILHA", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
+
+func _build_player() -> void:
+	player = CharacterBody2D.new()
+	player.name = "Player"
+	player.set_script(load("res://scripts/player.gd"))
+	var shape := CollisionShape2D.new()
+	var capsule := CapsuleShape2D.new()
+	capsule.radius = 14.0
+	capsule.height = 40.0
+	shape.shape = capsule
+	player.add_child(shape)
+	player.position = Vector2(960, 700)
+	add_child(player)
+	camera = Camera2D.new()
+	camera.name = "Camera2D"
+	player.add_child(camera)
+	camera.make_current()
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = int(MAP_SIZE.x)
+	camera.limit_bottom = int(MAP_SIZE.y)
+	camera.position_smoothing_enabled = false
+
+func _build_interactables() -> void:
+	for data in INTERACTABLES:
+		var area := Area2D.new()
+		area.name = "Interact_" + String(data["id"])
+		area.position = data["pos"]
+		var shape := CollisionShape2D.new()
+		var circle := CircleShape2D.new()
+		circle.radius = 90.0
+		shape.shape = circle
+		area.add_child(shape)
+		area.body_entered.connect(_on_body_entered.bind(data))
+		area.body_exited.connect(_on_body_exited.bind(data))
+		add_child(area)
+		# Marcador dourado no chão, para o jogador ver onde interagir.
+		var marker := ColorRect.new()
+		marker.color = Color("#d7b36a")
+		marker.size = Vector2(24, 24)
+		marker.position = Vector2(data["pos"].x - 12, data["pos"].y + 34)
+		add_child(marker)
+		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
+
+func _build_hud() -> void:
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	var top_bar := ColorRect.new()
+	top_bar.color = Color(0, 0, 0, 0.55)
+	top_bar.anchor_right = 1.0
+	top_bar.offset_bottom = 56
+	hud.add_child(top_bar)
+	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
+	var back := Button.new()
+	back.text = "Voltar"
+	back.position = Vector2(1160, 8)
+	back.custom_minimum_size = Vector2(104, 40)
+	back.pressed.connect(_return_to_main)
+	top_bar.add_child(back)
+	var bottom_bar := ColorRect.new()
+	bottom_bar.color = Color(0, 0, 0, 0.55)
+	bottom_bar.position = Vector2(0, 664)
+	bottom_bar.size = Vector2(1280, 56)
+	hud.add_child(bottom_bar)
+	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
+	prompt_label.visible = false
+	desc_bg = ColorRect.new()
+	desc_bg.color = Color(0, 0, 0, 0.65)
+	desc_bg.position = Vector2(290, 500)
+	desc_bg.size = Vector2(700, 84)
+	desc_bg.visible = false
+	hud.add_child(desc_bg)
+	desc_label = _label(hud, "", Vector2(310, 512), 17, Color("#f2eee5"))
+	desc_label.size = Vector2(660, 64)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.visible = false
+	exit_button = Button.new()
+	exit_button.text = "Seguir pela trilha — voltar à origem"
+	exit_button.position = Vector2(440, 440)
+	exit_button.custom_minimum_size = Vector2(400, 48)
+	exit_button.visible = false
+	exit_button.pressed.connect(_return_to_main)
+	hud.add_child(exit_button)
+
+func _update_info() -> void:
+	var character: Dictionary = GameState.active_character
+	if character.is_empty():
+		info_label.text = "Visitante — sem personagem ativo  •  Refúgio Élfico"
+	else:
+		info_label.text = "%s — %s  •  Origem: %s" % [
+			character.get("name", "viajante"),
+			character.get("race", ""),
+			character.get("origin", ""),
+		]
+
+# ---------------------------------------------------------------- interação
+
+func _on_body_entered(body: Node2D, data: Dictionary) -> void:
+	if body != player:
+		return
+	current = data
+	exit_armed = false
+	exit_button.visible = false
+	prompt_label.text = "Pressione E para interagir: " + String(data["title"])
+	prompt_label.visible = true
+
+func _on_body_exited(body: Node2D, data: Dictionary) -> void:
+	if body != player:
+		return
+	if current.get("id", "") == data.get("id", ""):
+		current = {}
+		prompt_label.visible = false
+
+func try_interact() -> bool:
+	if current.is_empty():
+		return false
+	var place: String = current["place"]
+	if String(current["id"]) == "trilha":
+		GameState.record_visit(place)
+		if exit_armed:
+			_return_to_main()
+			return true
+		exit_armed = true
+		desc_label.text = String(current["description"])
+		desc_label.visible = true
+		desc_bg.visible = true
+		exit_button.visible = true
+		prompt_label.text = "Pressione E novamente ou clique no botão para seguir pela trilha."
+		return true
+	GameState.record_visit(place)
+	var deed: String = current.get("deed", "")
+	if deed != "" and not GameState.active_character.is_empty():
+		var deeds: Array = GameState.active_character.get("deeds", [])
+		if not deeds.has(deed):
+			GameState.record_deed(deed)
+	desc_label.text = String(current["description"])
+	desc_label.visible = true
+	desc_bg.visible = true
+	return true
+
+func _return_to_main() -> void:
+	get_tree().change_scene_to_file(MAIN_SCENE)

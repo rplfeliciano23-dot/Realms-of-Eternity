@@ -91,7 +91,6 @@ func _show_origin() -> void:
 	if character.get("race", "") == "Elfo":
 		content.add_child(_label("REFÚGIO ÉLFICO", 27, GOLD))
 		content.add_child(_label("Uma cidade escondida entre árvores antigas, passarelas vivas e clareiras iluminadas. O mundo além da floresta espera por você."))
-		content.add_child(_label("O mapa do Refúgio Élfico ainda não foi construído.", 16, GOLD))
 	else:
 		content.add_child(_label("CIDADE HUMANA", 27, GOLD))
 		content.add_child(_label("Uma cidade movimentada, feita de mercados, oficinas, muralhas e caminhos que levam a terras desconhecidas."))
@@ -102,12 +101,19 @@ func _show_origin() -> void:
 		var enter_city := _button("Entrar na Cidade Humana")
 		enter_city.pressed.connect(_enter_human_city)
 		content.add_child(enter_city)
+	if character.get("race", "") == "Elfo":
+		var enter_refuge := _button("Entrar no Refúgio Élfico")
+		enter_refuge.pressed.connect(_enter_elf_refuge)
+		content.add_child(enter_refuge)
 	var explore := _button("Explorar os arredores")
 	explore.pressed.connect(_show_exploration)
 	content.add_child(explore)
 
 func _enter_human_city() -> void:
 	get_tree().change_scene_to_file("res://scenes/human_city.tscn")
+
+func _enter_elf_refuge() -> void:
+	get_tree().change_scene_to_file("res://scenes/elf_refuge.tscn")
 
 func _show_exploration() -> void:
 	_clear_content()

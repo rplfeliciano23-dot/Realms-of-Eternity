@@ -11,7 +11,7 @@
 
 ## Marco 2: primeiro mapa jogável
 - [x] Mapa 2D explorável da Cidade Humana.
-- [ ] Mapa 2D explorável do Refúgio Élfico.
+- [x] Mapa 2D explorável do Refúgio Élfico.
 - [x] Movimento, colisões, câmera e transições.
 - [x] Interação básica com objetos e portas.
 
