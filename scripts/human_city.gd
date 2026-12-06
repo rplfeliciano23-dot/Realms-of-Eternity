@@ -241,12 +241,57 @@ func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Col
 	return label
 
 func _build_ground() -> void:
-	_rect(self, Vector2.ZERO, MAP_SIZE, Color("#5d6b4f"))
-	# Ruas de pedra: uma horizontal e uma vertical, cruzando na praça.
-	_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8d8578"))
-	_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8d8578"))
-	# Praça central.
-	_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#a89a7d"))
+	_add_tiled_art("ground_city.png", Vector2.ZERO, MAP_SIZE, -30)
+	_add_tiled_art("ground_street.png", Vector2(0, 600), Vector2(1920, 140), -20)
+	_add_tiled_art("ground_street.png", Vector2(890, 0), Vector2(140, 1280), -20)
+	_add_tiled_art("ground_city.png", Vector2(820, 530), Vector2(280, 280), -10)
+
+func _add_tiled_art(asset_name: String, world_pos: Vector2, area_size: Vector2, layer: int) -> void:
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		_rect(self, world_pos, area_size, Color("#5d6b4f"))
+		return
+	var tile := Sprite2D.new()
+	tile.name = "Terrain_" + asset_name.get_basename()
+	tile.texture = art
+	tile.centered = false
+	tile.position = world_pos
+	tile.region_enabled = true
+	tile.region_rect = Rect2(Vector2.ZERO, area_size)
+	tile.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	tile.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tile.z_index = layer
+	add_child(tile)
+
+func _solid_art(asset_name: String, center: Vector2, collision_size: Vector2, scale_value: float, node_name: String) -> void:
+	var body := StaticBody2D.new()
+	body.name = "Collision_" + node_name
+	body.position = center
+	var shape := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	rect_shape.size = collision_size
+	shape.shape = rect_shape
+	body.add_child(shape)
+	add_child(body)
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		var fallback := ColorRect.new()
+		fallback.color = Color("#6a6a72")
+		fallback.size = collision_size
+		fallback.position = center - collision_size * 0.5
+		fallback.z_index = 1
+		add_child(fallback)
+		return
+	var sprite := Sprite2D.new()
+	sprite.name = node_name
+	sprite.texture = art
+	sprite.centered = false
+	sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+	sprite.position = center + Vector2(0, collision_size.y * 0.5)
+	sprite.scale = Vector2.ONE * scale_value
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.z_index = 1
+	add_child(sprite)
 
 func _build_walls() -> void:
 	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"))
@@ -256,33 +301,32 @@ func _build_walls() -> void:
 	_label(self, "MURALHA NORTE", Vector2(860, 12), 16, Color("#d7b36a"))
 
 func _build_buildings() -> void:
-	# Mercado, a oeste da praça.
-	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#8a5a3a"))
-	_label(self, "MERCADO", Vector2(390, 350), 22, Color("#f2eee5"))
-	# Oficina do ferreiro, a leste da praça.
-	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#6a6a72"))
-	_label(self, "OFICINA", Vector2(1410, 350), 22, Color("#f2eee5"))
-	# Casas ao sul.
-	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#7a6a4a"))
-	_label(self, "CASA", Vector2(370, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#5a6a7a"))
-	_label(self, "CASA", Vector2(790, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(1360, 880), Vector2(260, 180), Color("#7a5a5a"))
-	_label(self, "CASA", Vector2(1450, 950), 18, Color("#f2eee5"))
-	# Fonte da praça (sólida, no centro-norte da praça).
-	_solid_rect(Vector2(915, 455), Vector2(90, 90), Color("#4a7a9a"))
-	_label(self, "FONTE", Vector2(925, 485), 16, Color("#f2eee5"))
-	# Portão sul: porta visual na muralha, com colisão própria.
+	# A arte é ancorada pela base; as colisões continuam simples e independentes.
+	_solid_art("market.png", Vector2(450, 370), Vector2(340, 220), 0.34, "MarketArt")
+	_solid_art("forge.png", Vector2(1470, 370), Vector2(340, 220), 0.34, "ForgeArt")
+	_solid_art("house.png", Vector2(410, 970), Vector2(260, 180), 0.32, "HouseWestArt")
+	_solid_art("house.png", Vector2(830, 970), Vector2(260, 180), 0.32, "HouseCenterArt")
+	_solid_art("house.png", Vector2(1490, 970), Vector2(260, 180), 0.32, "HouseEastArt")
+	_solid_art("fountain.png", Vector2(960, 575), Vector2(90, 90), 0.30, "FountainArt")
+	# Portão continua com a geometria de colisão atual.
 	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#3a2f22"))
 	_label(self, "PORTÃO", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
 
 func _build_memorial() -> void:
-	# Memorial dos Caídos (Marco 3 — reações a legados): laje de pedra
-	# a sudoeste da praça, perto da fonte. Não é sólido: o jogador
-	# aproxima-se para prestar homenagem com E.
-	_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
-	_rect(self, Vector2(730, 740), Vector2(60, 12), Color("#8a8a92"))
-	_label(self, "MEMORIAL", Vector2(725, 830), 15, Color("#d7b36a"))
+	var art := ArtPack.texture("memorial.png")
+	if art != null:
+		var sprite := Sprite2D.new()
+		sprite.name = "MemorialArt"
+		sprite.texture = art
+		sprite.centered = false
+		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+		sprite.position = Vector2(760, 820)
+		sprite.scale = Vector2.ONE * 0.20
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		add_child(sprite)
+	else:
+		_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
+	_label(self, "MEMORIAL", Vector2(700, 835), 15, Color("#d7b36a"))
 
 func _build_player() -> void:
 	player = CharacterBody2D.new()
