@@ -1,0 +1,25 @@
+name: Movement prototype validation
+
+on:
+  push:
+    branches:
+      - restart/movement-foundation
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  godot-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.7.2
+          use-dotnet: false
+      - name: Import and parse project
+        run: godot --headless --editor --path . --quit
+      - name: Run movement scene smoke test
+        run: godot --headless --path . --quit-after 120
