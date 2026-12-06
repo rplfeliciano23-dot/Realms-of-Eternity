@@ -110,54 +110,25 @@ func _build_visual() -> void:
 	_visual = Node2D.new()
 	_visual.name = "Visual"
 	add_child(_visual)
-	var mat_color: Color = Materials.color_of(material_id)
+	var asset := ""
 	match material_id:
-		Materials.WOOD:
-			# Árvore pequena: tronco e copa.
-			_rect(_visual, Vector2(-5, 0), Vector2(10, 28), Color("#6a4a2a"))
-			_rect(_visual, Vector2(-22, -26), Vector2(44, 28), Color("#3f6b35"))
-			_rect(_visual, Vector2(-14, -34), Vector2(28, 12), Color("#4a7a3f"))
-		Materials.STONE:
-			# Rocha: bloco cinzento com o topo mais claro.
-			_rect(_visual, Vector2(-24, -18), Vector2(48, 36), Color("#7a7a7a"))
-			_rect(_visual, Vector2(-24, -18), Vector2(48, 10), Color("#9a9a9a"))
-		Materials.IRON:
-			# Veio de ferro: rocha escura com brilhos laranja do metal.
-			_rect(_visual, Vector2(-24, -18), Vector2(48, 36), Color("#4a4a52"))
-			_rect(_visual, Vector2(-16, -10), Vector2(10, 8), Color("#c07a3a"))
-			_rect(_visual, Vector2(4, 2), Vector2(10, 8), Color("#c07a3a"))
-			_rect(_visual, Vector2(8, -14), Vector2(8, 6), Color("#e09a4a"))
-		Materials.HERBS:
-			# Ervas: três tufos verdes.
-			_rect(_visual, Vector2(-18, -6), Vector2(6, 24), Color("#6aa84f"))
-			_rect(_visual, Vector2(-3, -12), Vector2(6, 30), Color("#7ab85f"))
-			_rect(_visual, Vector2(12, -4), Vector2(6, 22), Color("#5a9847"))
-		Materials.MUSHROOM:
-			# Cogumelo: pé castanho e chapéu vermelho.
-			_rect(_visual, Vector2(-5, -2), Vector2(10, 20), Color("#d8c8a8"))
-			_rect(_visual, Vector2(-17, -16), Vector2(34, 14), Color("#b04a3a"))
-			_rect(_visual, Vector2(-10, -16), Vector2(6, 6), Color("#f2eee5"))
-			_rect(_visual, Vector2(6, -14), Vector2(5, 5), Color("#f2eee5"))
-		Materials.CRYSTAL:
-			# Cristal: duas lâminas ciano inclinadas.
-			var c1 := _rect(_visual, Vector2(-14, -14), Vector2(16, 32), Color("#6ac8d8"))
-			c1.rotation = 0.5
-			var c2 := _rect(_visual, Vector2(0, -10), Vector2(12, 28), Color("#9adce8"))
-			c2.rotation = -0.4
-		_:
-			_rect(_visual, Vector2(-16, -16), Vector2(32, 32), mat_color)
-	# Marcador na cor do material, para o jogador ver onde coletar.
-	var marker := ColorRect.new()
-	marker.color = mat_color
-	marker.size = Vector2(12, 12)
-	marker.position = Vector2(-6, 34)
-	marker.rotation = 0.78
-	_visual.add_child(marker)
-	_title_label = Label.new()
-	_title_label.text = "%s (%s)" % [title, Materials.display_name(material_id)]
-	_title_label.position = Vector2(-70, 52)
-	_title_label.size = Vector2(140, 20)
-	_title_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_title_label.add_theme_font_size_override("font_size", 14)
-	_title_label.add_theme_color_override("font_color", Color("#f2eee5"))
-	add_child(_title_label)
+		Materials.WOOD: asset = "node_wood.png"
+		Materials.STONE: asset = "node_stone.png"
+		Materials.IRON: asset = "node_iron.png"
+		Materials.HERBS: asset = "node_herbs.png"
+		Materials.MUSHROOM: asset = "node_mushroom.png"
+		Materials.CRYSTAL: asset = "node_crystal.png"
+	var art: Texture2D = ArtPack.texture(asset) if asset != "" else null
+	if art != null:
+		var sprite := Sprite2D.new()
+		sprite.name = "ResourceArt"
+		sprite.texture = art
+		sprite.centered = false
+		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+		var max_dimension := maxf(float(art.get_width()), float(art.get_height()))
+		var art_scale := 52.0 / max_dimension
+		sprite.scale = Vector2.ONE * art_scale
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_visual.add_child(sprite)
+	else:
+		_rect(_visual, Vector2(-18, -18), Vector2(36, 36), Materials.color_of(material_id))
