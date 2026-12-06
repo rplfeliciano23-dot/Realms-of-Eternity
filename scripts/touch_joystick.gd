@@ -1,5 +1,4 @@
 extends Control
-class_name TouchJoystick
 
 signal direction_changed(direction: Vector2)
 
@@ -36,6 +35,8 @@ func _update_stick(point: Vector2) -> void:
 	var offset := point - size * 0.5
 	knob = size * 0.5 + offset.limit_length(joystick_radius)
 	direction = (knob - size * 0.5) / joystick_radius
+	if direction.length() < 0.12:
+		direction = Vector2.ZERO
 	direction_changed.emit(direction)
 	queue_redraw()
 
