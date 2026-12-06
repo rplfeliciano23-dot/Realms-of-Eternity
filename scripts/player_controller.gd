@@ -49,6 +49,9 @@ func _add_key_action(action_name: String, keys: Array) -> void:
 func set_touch_direction(direction: Vector2) -> void:
 	touch_direction = direction.limit_length(1.0)
 
+func set_speed_readout(label: Label) -> void:
+	speed_readout = label
+
 func _physics_process(delta: float) -> void:
 	var keyboard := Input.get_vector("move_left", "move_right", "move_up", "move_down")
 	var input_direction := touch_direction if touch_direction.length_squared() > 0.001 else keyboard
