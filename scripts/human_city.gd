@@ -404,6 +404,37 @@ func _build_nodes() -> void:
 		node.player_near.connect(_on_node_near)
 		node.player_left.connect(_on_node_left)
 
+func _add_touch_button(parent: Control, caption: String, action_name: String, pos: Vector2, button_size: Vector2, hold: bool = true) -> void:
+	var touch_button := Button.new()
+	touch_button.text = caption
+	touch_button.position = pos
+	touch_button.custom_minimum_size = button_size
+	touch_button.size = button_size
+	touch_button.focus_mode = Control.FOCUS_NONE
+	touch_button.modulate = Color(1, 1, 1, 0.82)
+	touch_button.add_theme_font_size_override("font_size", 20)
+	if hold:
+		touch_button.button_down.connect(func(): Input.action_press(action_name))
+		touch_button.button_up.connect(func(): Input.action_release(action_name))
+	else:
+		touch_button.pressed.connect(func():
+			Input.action_press(action_name)
+			Input.action_release(action_name)
+		)
+	parent.add_child(touch_button)
+
+func _build_touch_controls() -> void:
+	if not DisplayServer.is_touchscreen_available():
+		return
+	# Direcional virtual no canto inferior esquerdo.
+	_add_touch_button(hud, "▲", "move_up", Vector2(92, 500), Vector2(62, 62))
+	_add_touch_button(hud, "◀", "move_left", Vector2(24, 562), Vector2(62, 62))
+	_add_touch_button(hud, "▼", "move_down", Vector2(92, 562), Vector2(62, 62))
+	_add_touch_button(hud, "▶", "move_right", Vector2(160, 562), Vector2(62, 62))
+	# Ação principal e troca de alvo no canto inferior direito.
+	_add_touch_button(hud, "E\nInteragir", "interact", Vector2(1120, 548), Vector2(112, 76))
+	_add_touch_button(hud, "Alvo", "switch_target", Vector2(1038, 570), Vector2(72, 54), false)
+
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
@@ -472,6 +503,7 @@ func _build_hud() -> void:
 	dialogue_label.visible = false
 	dialogue_hint_label = _label(hud, "E para continuar  •  Esc para fechar", Vector2(260, 586), 14, Color("#d7b36a"))
 	dialogue_hint_label.visible = false
+	_build_touch_controls()
 
 func _build_ambient() -> void:
 	# O ambiente fica por cima do mundo e por baixo do HUD (o HUD é um
