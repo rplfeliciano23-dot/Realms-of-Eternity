@@ -40,6 +40,10 @@ var dialogue_name_label: Label
 var dialogue_label: Label
 var dialogue_hint_label: Label
 
+var journal: Control = null
+var journal_open := false
+var hud: CanvasLayer = null
+
 # Cada interativo: id, título, posição, descrição, lugar registado no save
 # e um feito opcional (só a Árvore Anciã dá um feito, e só uma vez).
 const INTERACTABLES := [
@@ -124,6 +128,13 @@ func _ready() -> void:
 	_update_info()
 
 func _process(_delta: float) -> void:
+	# Com o diário aberto, é ele que trata Esc/J; o mapa fica parado
+	# (jogador e NPCs sem física) até o diário fechar.
+	if journal_open:
+		return
+	if Input.is_action_just_pressed("journal"):
+		open_journal()
+		return
 	if dialogue_open:
 		if Input.is_action_just_pressed("interact"):
 			advance_dialogue()
@@ -283,7 +294,7 @@ func _build_interactables() -> void:
 		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
 
 func _build_hud() -> void:
-	var hud := CanvasLayer.new()
+	hud = CanvasLayer.new()
 	add_child(hud)
 	var top_bar := ColorRect.new()
 	top_bar.color = Color(0, 0, 0, 0.55)
@@ -291,6 +302,12 @@ func _build_hud() -> void:
 	top_bar.offset_bottom = 56
 	hud.add_child(top_bar)
 	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
+	var journal_button := Button.new()
+	journal_button.text = "Diário (J)"
+	journal_button.position = Vector2(1040, 8)
+	journal_button.custom_minimum_size = Vector2(110, 40)
+	journal_button.pressed.connect(open_journal)
+	top_bar.add_child(journal_button)
 	var back := Button.new()
 	back.text = "Voltar"
 	back.position = Vector2(1160, 8)
@@ -302,7 +319,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir e conversar  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir e conversar  •  J para abrir o diário  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
@@ -462,3 +479,27 @@ func try_interact() -> bool:
 
 func _return_to_main() -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
+
+# Diário (Marco 3): abre por cima do mapa e volta ao mesmo mapa ao
+# fechar, sem mexer na posição do jogador. Enquanto está aberto, o
+# jogador e os NPCs ficam parados (física desligada).
+func open_journal() -> void:
+	if journal_open or dialogue_open:
+		return
+	journal = load("res://scripts/journal.gd").new()
+	journal.name = "Journal"
+	# O diário fica por cima de tudo dentro do HUD (CanvasLayer).
+	hud.add_child(journal)
+	journal.closed.connect(_on_journal_closed)
+	journal_open = true
+	player.set_physics_process(false)
+	player.velocity = Vector2.ZERO
+	for npc in npcs:
+		npc.set_physics_process(false)
+
+func _on_journal_closed() -> void:
+	journal = null
+	journal_open = false
+	player.set_physics_process(true)
+	for npc in npcs:
+		npc.set_physics_process(true)

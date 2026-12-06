@@ -7,6 +7,7 @@ var selected_race := "Humano"
 var name_input: LineEdit
 var status_label: Label
 var content: VBoxContainer
+var journal: Control = null
 
 func _ready() -> void:
 	_build_shell()
@@ -105,6 +106,9 @@ func _show_origin() -> void:
 		var enter_refuge := _button("Entrar no Refúgio Élfico")
 		enter_refuge.pressed.connect(_enter_elf_refuge)
 		content.add_child(enter_refuge)
+	var journal_button := _button("Ver registro da jornada")
+	journal_button.pressed.connect(_open_journal)
+	content.add_child(journal_button)
 	var explore := _button("Explorar os arredores")
 	explore.pressed.connect(_show_exploration)
 	content.add_child(explore)
@@ -114,6 +118,21 @@ func _enter_human_city() -> void:
 
 func _enter_elf_refuge() -> void:
 	get_tree().change_scene_to_file("res://scenes/elf_refuge.tscn")
+
+# Diário (Marco 3): abre por cima da tela de origem e volta a ela
+# ao fechar, sem reconstruir o conteúdo por baixo.
+func _open_journal() -> void:
+	if journal != null and is_instance_valid(journal):
+		return
+	journal = load("res://scripts/journal.gd").new()
+	journal.name = "Journal"
+	add_child(journal)
+	journal.closed.connect(_on_journal_closed)
+	content.visible = false
+
+func _on_journal_closed() -> void:
+	journal = null
+	content.visible = true
 
 func _show_exploration() -> void:
 	_clear_content()

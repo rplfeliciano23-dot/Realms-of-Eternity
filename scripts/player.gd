@@ -24,6 +24,9 @@ func _ensure_input() -> void:
 	_add_key_action("move_up", [KEY_W, KEY_UP])
 	_add_key_action("move_down", [KEY_S, KEY_DOWN])
 	_add_key_action("interact", [KEY_E])
+	# J abre o diário (scripts/journal.gd); registado aqui para os
+	# mapas poderem abrir o diário antes de ele existir.
+	_add_key_action("journal", [KEY_J])
 
 func _add_key_action(action_name: String, keys: Array) -> void:
 	if not InputMap.has_action(action_name):

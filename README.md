@@ -21,6 +21,9 @@ O mapa da Cidade Humana (scenes/human_city.tscn, 1920x1280) já pode ser explora
 ## Marco 3: NPCs com rotina, memória e diálogo contextual
 Os dois mapas têm NPCs com identidade, rotina e diálogo (scripts/npc.gd). Na Cidade Humana: Marta, mercadora do mercado, e Borin, ferreiro. No Refúgio Élfico: Elowen, anciã, e Lúthien, arqueira. Cada NPC caminha entre pontos da sua região, pausa durante a conversa e retoma depois. Perto de um NPC, E abre o diálogo (E avança as falas, Esc fecha). As falas variam com a primeira conversa ou repetição, a raça do jogador, feitos e locais já conhecidos e legados de personagens falecidos — o NPC menciona o falecido pelo nome. A memória de cada conversa (quantas vezes o personagem ativo falou com cada NPC) é guardada em `npc_memories` no save local e sobrevive a recarregar; um novo personagem começa do zero com cada NPC.
 
+## Marco 3: diário — registo visível da jornada
+O diário (scripts/journal.gd) lê apenas o que já existe no save local e mostra: personagem ativo, locais visitados, feitos, conversas com NPCs (só do personagem ativo, com o nome de cada NPC), linha do tempo dos acontecimentos e legados dos personagens falecidos — com estados vazios claros quando ainda não há nada. Abre pelo botão "Ver registro da jornada" na tela de origem, pelo botão "Diário (J)" no HUD dos dois mapas ou pela tecla J; fechar (botão, Esc ou J) volta ao mesmo sítio, sem mexer na posição do jogador. Não muda o formato do save.
+
 ## Marco 2: Refúgio Élfico jogável
 O mapa do Refúgio Élfico (scenes/elf_refuge.tscn, 1920x1280) já pode ser explorado por personagens elfos a partir da tela de origem, pelo botão "Entrar no Refúgio Élfico". Controles: WASD ou setas para mover, E para interagir. Interagíveis: Árvore Anciã (regista o feito "Conheceu a Árvore Anciã"), Biblioteca das Folhas, Oficina de Arcos, Clareira da Lua e Trilha de Saída — as visitas e o feito são registados no save local. A trilha sul (dois toques em E, ou o botão na tela) volta à cena principal. O mapa tem identidade própria de floresta: chão verde, clareiras, trilhas de terra, árvores densas e moradias integradas às árvores.
 
@@ -39,4 +42,4 @@ O estado do mundo é salvo em user://world_state.json. O arquivo guarda personag
 - docs/: visão de design, arquitetura e roadmap.
 
 ## Estado
-Fundação validada no Godot 4.7.2, mapas jogáveis (Cidade Humana e Refúgio Élfico) prontos e testados, e NPCs com rotina, memória e diálogo contextual prontos e testados. A interface é estrutural e provisória; arte, animações e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.
+Fundação validada no Godot 4.7.2, mapas jogáveis (Cidade Humana e Refúgio Élfico) prontos e testados, NPCs com rotina, memória e diálogo contextual prontos e testados, e diário com o registo visível da jornada pronto e testado. A interface é estrutural e provisória; arte, animações e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.
