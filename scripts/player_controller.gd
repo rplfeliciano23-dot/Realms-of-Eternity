@@ -1,27 +1,29 @@
 extends CharacterBody2D
-class_name PlayerController
 
+@export_category("Movement")
 @export var max_speed: float = 230.0
 @export var acceleration: float = 1050.0
 @export var deceleration: float = 1450.0
+@export var turn_response: float = 13.0
 
 var touch_direction := Vector2.ZERO
 var facing := Vector2.DOWN
 var animation_time := 0.0
-var body_visual: Node2D
+var idle_time := 0.0
+var facing_angle := PI * 0.5
+var speed_readout: Label
 
 func _ready() -> void:
 	_register_input()
 	var capsule := CapsuleShape2D.new()
 	capsule.radius = 12.0
-	capsule.height = 38.0
+	capsule.height = 28.0
 	var collision := CollisionShape2D.new()
 	collision.shape = capsule
+	collision.position = Vector2(0, -1)
 	add_child(collision)
-	body_visual = Node2D.new()
-	body_visual.name = "ProceduralCharacter"
-	add_child(body_visual)
-	queue_redraw()
+	if has_meta("speed_readout"):
+		speed_readout = get_meta("speed_readout") as Label
 
 func _register_input() -> void:
 	_add_key_action("move_left", [KEY_A, KEY_LEFT])
@@ -55,33 +57,63 @@ func _physics_process(delta: float) -> void:
 	var rate := acceleration if input_direction.length_squared() > 0.001 else deceleration
 	velocity = velocity.move_toward(target_velocity, rate * delta)
 	move_and_slide()
-	if velocity.length_squared() > 4.0:
+	if velocity.length_squared() > 9.0:
 		facing = velocity.normalized()
+		facing_angle = lerp_angle(facing_angle, facing.angle(), turn_response * delta)
 
 func _process(delta: float) -> void:
-	if velocity.length() > 5.0:
-		animation_time += delta * 10.0
+	var speed_ratio := clampf(velocity.length() / max_speed, 0.0, 1.0)
+	if speed_ratio > 0.035:
+		animation_time += delta * lerpf(5.0, 12.5, speed_ratio)
+		idle_time = 0.0
 	else:
-		animation_time = move_toward(animation_time, 0.0, delta * 4.0)
+		idle_time += delta
+		animation_time = move_toward(animation_time, 0.0, delta * 3.0)
+	if is_instance_valid(speed_readout):
+		speed_readout.text = "%03d / %03d" % [roundi(velocity.length()), roundi(max_speed)]
 	queue_redraw()
 
 func _draw() -> void:
-	var moving := velocity.length() > 5.0
-	var stride := sin(animation_time) if moving else 0.0
-	var lift := absf(stride) * 2.0
-	# Sombra no chão.
-	draw_set_transform(Vector2(0, 2), 0.0, Vector2(1.0 + lift * 0.015, 1.0))
-	draw_colored_polygon(_ellipse(Vector2.ZERO, 15.0, 5.0), Color(0, 0, 0, 0.28))
+	var speed_ratio := clampf(velocity.length() / max_speed, 0.0, 1.0)
+	var moving := speed_ratio > 0.035
+	var gait := sin(animation_time)
+	var opposite_gait := sin(animation_time + PI)
+	var bob := absf(gait) * 2.0 * speed_ratio if moving else sin(idle_time * 2.2) * 0.65
+	var torso_y := -18.0 - bob
+	var leg_swing := gait * 5.0 * speed_ratio
+	var arm_swing := gait * 4.0 * speed_ratio
+	var side_lean := clampf(velocity.x / max_speed, -1.0, 1.0) * 1.8
+
+	# Ground shadow: stretches slightly with movement.
+	draw_set_transform(Vector2(0, 3), 0.0, Vector2(1.0 + speed_ratio * 0.08, 1.0))
+	draw_colored_polygon(_ellipse(Vector2.ZERO, 14.0, 5.0), Color(0, 0, 0, 0.30))
 	draw_set_transform(Vector2.ZERO)
-	# Pernas com balanço alternado.
-	draw_line(Vector2(-5, -5), Vector2(-6 - stride * 3.0, 8 + lift), Color("#342b27"), 5.0, true)
-	draw_line(Vector2(5, -5), Vector2(6 + stride * 3.0, 8 + lift), Color("#342b27"), 5.0, true)
-	# Corpo e cabeça.
-	draw_colored_polygon(PackedVector2Array([Vector2(-10, -25), Vector2(10, -25), Vector2(9, -6), Vector2(-9, -6)]), Color("#477b79"))
-	draw_circle(Vector2(0, -32), 8.0, Color("#d7ad83"))
-	# Pequeno detalhe frontal acompanha a direção.
-	var face_offset := facing * 4.0
-	draw_circle(Vector2(0, -32) + face_offset, 2.0, Color("#342b27"))
+
+	# Legs move in opposite phases, with feet lifting off the ground.
+	draw_line(Vector2(-4, -10), Vector2(-5 - leg_swing, -1.0 + absf(gait) * 2.0), Color("#342b27"), 5.0, true)
+	draw_line(Vector2(4, -10), Vector2(5 - leg_swing, -1.0 + absf(opposite_gait) * 2.0), Color("#342b27"), 5.0, true)
+	draw_line(Vector2(-5 - leg_swing, -1.0 + absf(gait) * 2.0), Vector2(-5 - leg_swing * 1.35, 2.0), Color("#8a6547"), 4.0, true)
+	draw_line(Vector2(5 - leg_swing, -1.0 + absf(opposite_gait) * 2.0), Vector2(5 - leg_swing * 1.35, 2.0), Color("#8a6547"), 4.0, true)
+
+	# Arms counter-swing against the legs.
+	draw_line(Vector2(-8, torso_y + 3), Vector2(-11 - arm_swing, torso_y + 12), Color("#d7ad83"), 4.0, true)
+	draw_line(Vector2(8, torso_y + 3), Vector2(11 - arm_swing, torso_y + 12), Color("#d7ad83"), 4.0, true)
+
+	# Torso, belt and head.
+	var torso := PackedVector2Array([
+		Vector2(-9 + side_lean, torso_y - 7),
+		Vector2(9 + side_lean, torso_y - 7),
+		Vector2(8 + side_lean, torso_y + 9),
+		Vector2(-8 + side_lean, torso_y + 9)
+	])
+	draw_colored_polygon(torso, Color("#477b79"))
+	draw_line(Vector2(-8 + side_lean, torso_y + 5), Vector2(8 + side_lean, torso_y + 5), Color("#c69a55"), 2.0, true)
+	draw_circle(Vector2(side_lean * 0.5, torso_y - 14), 7.5, Color("#d7ad83"))
+	draw_arc(Vector2(side_lean * 0.5, torso_y - 14), 7.5, PI, TAU, 18, Color("#5b3828"), 3.0, true)
+
+	# Facing marker makes all eight directions readable in the prototype.
+	var look := Vector2(cos(facing_angle), sin(facing_angle))
+	draw_line(Vector2(side_lean * 0.5, torso_y - 14) + look * 3.0, Vector2(side_lean * 0.5, torso_y - 14) + look * 7.0, Color("#342b27"), 2.0, true)
 
 func _ellipse(center: Vector2, rx: float, ry: float) -> PackedVector2Array:
 	var points := PackedVector2Array()
