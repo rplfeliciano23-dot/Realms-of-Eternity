@@ -87,7 +87,6 @@ func _label(value: String, position: Vector2, size: int = 16, color: Color = Col
 	label.position = position
 	label.add_theme_font_size_override("font_size", size)
 	label.add_theme_color_override("font_color", color)
-	label.add_theme_constant_override("outline_size", 2)
 	label.add_theme_color_override("font_outline_color", Color("#101a27"))
 	add_child(label)
 
@@ -131,10 +130,10 @@ func _build_composition() -> void:
 
 	# Escalas iniciais de estudo, não são ainda valores definitivos de gameplay.
 	# As posições dos elementos verticais representam o contato com o solo.
-	_add_grounded_sprite("House", "house.png", Vector2(170, 235), 0.17, 0)
-	_add_grounded_sprite("Tree", "tree_a.png", Vector2(105, 355), 0.15, 0)
-	_add_grounded_sprite("WoodNode", "node_wood.png", Vector2(405, 375), 0.105, 1)
-	_add_grounded_sprite("HumanPlayer", "player_human.png", Vector2(270, 400), 0.15, 2)
+	_add_grounded_sprite("House", "house.png", Vector2(170, 235), 0.17)
+	_add_grounded_sprite("Tree", "tree_a.png", Vector2(105, 355), 0.15)
+	_add_grounded_sprite("WoodNode", "node_wood.png", Vector2(405, 375), 0.105)
+	_add_grounded_sprite("HumanPlayer", "player_human.png", Vector2(270, 400), 0.15)
 
 	var marker := Line2D.new()
 	marker.name = "GroundReferenceLine"
@@ -144,7 +143,7 @@ func _build_composition() -> void:
 	marker.z_index = 20
 	_stage.add_child(marker)
 
-func _add_grounded_sprite(node_name: String, asset_name: String, ground_position: Vector2, scale_value: float, sort_bias: int) -> void:
+func _add_grounded_sprite(node_name: String, asset_name: String, ground_position: Vector2, scale_value: float) -> void:
 	var sprite := Sprite2D.new()
 	sprite.name = node_name
 	sprite.texture = _textures[asset_name]
@@ -153,7 +152,6 @@ func _add_grounded_sprite(node_name: String, asset_name: String, ground_position
 	sprite.position = ground_position
 	sprite.scale = Vector2.ONE * scale_value
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-	sprite.z_index = sort_bias
 	_stage.add_child(sprite)
 
 func _build_footer() -> void:
