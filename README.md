@@ -15,6 +15,9 @@ O projeto está sendo reconstruído a partir de uma base limpa em Godot 4.7.2. A
 ## Primeira etapa
 A fundação implementa criação de personagem, seleção de raça, atributos iniciais, duas origens (Cidade Humana e Refúgio Élfico), salvamento local e estrutura de legado. Anões, ogros e homens-lobo ficam registrados para expansão.
 
+## Marco 2: Cidade Humana jogável
+O mapa da Cidade Humana (scenes/human_city.tscn, 1920x1280) já pode ser explorado por personagens humanos a partir da tela de origem, pelo botão "Entrar na Cidade Humana". Controles: WASD ou setas para mover, E para interagir. Interagíveis: Mercado, Oficina do Ferreiro, Fonte da Praça e Portão da Cidade — as visitas e o feito da oficina são registados no save local. O portão sul (dois toques em E, ou o botão na tela) volta à cena principal. O mapa do Refúgio Élfico ainda não foi construído.
+
 ## Executar
 1. Abra a pasta do projeto no Godot 4.7.2 ou compatível com Godot 4.
 2. Importe o arquivo project.godot.
@@ -30,4 +33,4 @@ O estado do mundo é salvo em user://world_state.json. O arquivo guarda personag
 - docs/: visão de design, arquitetura e roadmap.
 
 ## Estado
-Fundação inicial em desenvolvimento. A interface é estrutural e provisória; arte, animações, mapas reais e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.
+Fundação validada no Godot 4.7.2 e primeiro mapa jogável (Cidade Humana) pronto e testado. A interface é estrutural e provisória; arte, animações, NPCs e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.

@@ -1,0 +1,279 @@
+extends Node2D
+## Cidade Humana — primeiro mapa jogável (Marco 2).
+## Mapa de 1920x1280, maior que a viewport de 1280x720, construído só com
+## formas e cores desenhadas por código (sem assets externos).
+## Conteúdo: muralhas, ruas, praça com fonte, mercado, oficina do ferreiro,
+## casas e o portão sul. Interação com a tecla E (Area2D).
+## O portão é a transição de saída: primeiro E mostra o botão de saída,
+## um segundo E (ou o botão) volta para a cena principal (origem).
+
+const MAP_SIZE := Vector2(1920, 1280)
+const WALL := 48.0
+const MAIN_SCENE := "res://scenes/main.tscn"
+
+var player: CharacterBody2D
+var camera: Camera2D
+var info_label: Label
+var hint_label: Label
+var prompt_label: Label
+var desc_label: Label
+var desc_bg: ColorRect
+var gate_button: Button
+var current: Dictionary = {}
+var gate_armed := false
+
+# Cada interativo: id, título, posição, descrição, lugar registado no save
+# e um feito opcional (só a oficina dá um feito, e só uma vez).
+const INTERACTABLES := [
+	{
+		"id": "mercado", "title": "Mercado", "pos": Vector2(450, 540),
+		"place": "Mercado da Cidade Humana",
+		"description": "Mercado da Cidade Humana: barracas de pão, frutas e tecidos. Os mercadores trocam notícias das rotas comerciais.",
+		"deed": "",
+	},
+	{
+		"id": "oficina", "title": "Oficina do Ferreiro", "pos": Vector2(1470, 540),
+		"place": "Oficina do Ferreiro",
+		"description": "Oficina do Ferreiro: o calor da forja, martelos e metal. Aqui nascem as ferramentas e as armas da cidade.",
+		"deed": "Conheceu o ferreiro da Cidade Humana",
+	},
+	{
+		"id": "fonte", "title": "Fonte da Praça", "pos": Vector2(960, 610),
+		"place": "Fonte da Praça",
+		"description": "Fonte da Praça: água fresca no centro da cidade. Dizem que moedas jogadas aqui trazem sorte nas viagens.",
+		"deed": "",
+	},
+	{
+		"id": "portao", "title": "Portão da Cidade", "pos": Vector2(960, 1150),
+		"place": "Portão da Cidade Humana",
+		"description": "Portão da Cidade: a saída sul, guardada e aberta para as rotas comerciais. Além dele ficam as terras desconhecidas.",
+		"deed": "",
+	},
+]
+
+func _ready() -> void:
+	_build_ground()
+	_build_walls()
+	_build_buildings()
+	_build_player()
+	_build_interactables()
+	_build_hud()
+	_update_info()
+
+func _process(_delta: float) -> void:
+	if Input.is_action_just_pressed("interact"):
+		try_interact()
+
+# ---------------------------------------------------------------- construção
+
+func _rect(parent: Node, pos: Vector2, size: Vector2, color: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.position = pos
+	r.size = size
+	r.color = color
+	parent.add_child(r)
+	return r
+
+func _solid_rect(pos: Vector2, size: Vector2, color: Color) -> StaticBody2D:
+	var body := StaticBody2D.new()
+	body.position = pos + size / 2.0
+	var shape := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	rect_shape.size = size
+	shape.shape = rect_shape
+	body.add_child(shape)
+	var visual := ColorRect.new()
+	visual.position = -size / 2.0
+	visual.size = size
+	visual.color = color
+	body.add_child(visual)
+	add_child(body)
+	return body
+
+func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Color = Color("#f2eee5")) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = pos
+	label.add_theme_font_size_override("font_size", size)
+	label.add_theme_color_override("font_color", color)
+	parent.add_child(label)
+	return label
+
+func _build_ground() -> void:
+	_rect(self, Vector2.ZERO, MAP_SIZE, Color("#5d6b4f"))
+	# Ruas de pedra: uma horizontal e uma vertical, cruzando na praça.
+	_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8d8578"))
+	_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8d8578"))
+	# Praça central.
+	_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#a89a7d"))
+
+func _build_walls() -> void:
+	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"))
+	_solid_rect(Vector2(0, MAP_SIZE.y - WALL), Vector2(1920, WALL), Color("#5a5148"))
+	_solid_rect(Vector2(0, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"))
+	_solid_rect(Vector2(MAP_SIZE.x - WALL, 0), Vector2(WALL, MAP_SIZE.y), Color("#5a5148"))
+	_label(self, "MURALHA NORTE", Vector2(860, 12), 16, Color("#d7b36a"))
+
+func _build_buildings() -> void:
+	# Mercado, a oeste da praça.
+	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#8a5a3a"))
+	_label(self, "MERCADO", Vector2(390, 350), 22, Color("#f2eee5"))
+	# Oficina do ferreiro, a leste da praça.
+	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#6a6a72"))
+	_label(self, "OFICINA", Vector2(1410, 350), 22, Color("#f2eee5"))
+	# Casas ao sul.
+	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#7a6a4a"))
+	_label(self, "CASA", Vector2(370, 950), 18, Color("#f2eee5"))
+	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#5a6a7a"))
+	_label(self, "CASA", Vector2(790, 950), 18, Color("#f2eee5"))
+	_solid_rect(Vector2(1360, 880), Vector2(260, 180), Color("#7a5a5a"))
+	_label(self, "CASA", Vector2(1450, 950), 18, Color("#f2eee5"))
+	# Fonte da praça (sólida, no centro-norte da praça).
+	_solid_rect(Vector2(915, 455), Vector2(90, 90), Color("#4a7a9a"))
+	_label(self, "FONTE", Vector2(925, 485), 16, Color("#f2eee5"))
+	# Portão sul: porta visual na muralha, com colisão própria.
+	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#3a2f22"))
+	_label(self, "PORTÃO", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
+
+func _build_player() -> void:
+	player = CharacterBody2D.new()
+	player.name = "Player"
+	player.set_script(load("res://scripts/player.gd"))
+	var shape := CollisionShape2D.new()
+	var capsule := CapsuleShape2D.new()
+	capsule.radius = 14.0
+	capsule.height = 40.0
+	shape.shape = capsule
+	player.add_child(shape)
+	player.position = Vector2(960, 700)
+	add_child(player)
+	camera = Camera2D.new()
+	camera.name = "Camera2D"
+	player.add_child(camera)
+	camera.make_current()
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = int(MAP_SIZE.x)
+	camera.limit_bottom = int(MAP_SIZE.y)
+	camera.position_smoothing_enabled = false
+
+func _build_interactables() -> void:
+	for data in INTERACTABLES:
+		var area := Area2D.new()
+		area.name = "Interact_" + String(data["id"])
+		area.position = data["pos"]
+		var shape := CollisionShape2D.new()
+		var circle := CircleShape2D.new()
+		circle.radius = 90.0
+		shape.shape = circle
+		area.add_child(shape)
+		area.body_entered.connect(_on_body_entered.bind(data))
+		area.body_exited.connect(_on_body_exited.bind(data))
+		add_child(area)
+		# Marcador dourado no chão, para o jogador ver onde interagir.
+		var marker := ColorRect.new()
+		marker.color = Color("#d7b36a")
+		marker.size = Vector2(24, 24)
+		marker.position = Vector2(data["pos"].x - 12, data["pos"].y + 34)
+		add_child(marker)
+		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
+
+func _build_hud() -> void:
+	var hud := CanvasLayer.new()
+	add_child(hud)
+	var top_bar := ColorRect.new()
+	top_bar.color = Color(0, 0, 0, 0.55)
+	top_bar.anchor_right = 1.0
+	top_bar.offset_bottom = 56
+	hud.add_child(top_bar)
+	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
+	var back := Button.new()
+	back.text = "Voltar"
+	back.position = Vector2(1160, 8)
+	back.custom_minimum_size = Vector2(104, 40)
+	back.pressed.connect(_return_to_main)
+	top_bar.add_child(back)
+	var bottom_bar := ColorRect.new()
+	bottom_bar.color = Color(0, 0, 0, 0.55)
+	bottom_bar.position = Vector2(0, 664)
+	bottom_bar.size = Vector2(1280, 56)
+	hud.add_child(bottom_bar)
+	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir  •  Portão sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
+	prompt_label.visible = false
+	desc_bg = ColorRect.new()
+	desc_bg.color = Color(0, 0, 0, 0.65)
+	desc_bg.position = Vector2(290, 500)
+	desc_bg.size = Vector2(700, 84)
+	desc_bg.visible = false
+	hud.add_child(desc_bg)
+	desc_label = _label(hud, "", Vector2(310, 512), 17, Color("#f2eee5"))
+	desc_label.size = Vector2(660, 64)
+	desc_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	desc_label.visible = false
+	gate_button = Button.new()
+	gate_button.text = "Sair pelo portão — voltar à origem"
+	gate_button.position = Vector2(440, 440)
+	gate_button.custom_minimum_size = Vector2(400, 48)
+	gate_button.visible = false
+	gate_button.pressed.connect(_return_to_main)
+	hud.add_child(gate_button)
+
+func _update_info() -> void:
+	var character: Dictionary = GameState.active_character
+	if character.is_empty():
+		info_label.text = "Visitante — sem personagem ativo  •  Cidade Humana"
+	else:
+		info_label.text = "%s — %s  •  Origem: %s" % [
+			character.get("name", "viajante"),
+			character.get("race", ""),
+			character.get("origin", ""),
+		]
+
+# ---------------------------------------------------------------- interação
+
+func _on_body_entered(body: Node2D, data: Dictionary) -> void:
+	if body != player:
+		return
+	current = data
+	gate_armed = false
+	gate_button.visible = false
+	prompt_label.text = "Pressione E para interagir: " + String(data["title"])
+	prompt_label.visible = true
+
+func _on_body_exited(body: Node2D, data: Dictionary) -> void:
+	if body != player:
+		return
+	if current.get("id", "") == data.get("id", ""):
+		current = {}
+		prompt_label.visible = false
+
+func try_interact() -> bool:
+	if current.is_empty():
+		return false
+	var place: String = current["place"]
+	if String(current["id"]) == "portao":
+		GameState.record_visit(place)
+		if gate_armed:
+			_return_to_main()
+			return true
+		gate_armed = true
+		desc_label.text = String(current["description"])
+		desc_label.visible = true
+		desc_bg.visible = true
+		gate_button.visible = true
+		prompt_label.text = "Pressione E novamente ou clique no botão para sair pelo portão."
+		return true
+	GameState.record_visit(place)
+	var deed: String = current.get("deed", "")
+	if deed != "" and not GameState.active_character.is_empty():
+		var deeds: Array = GameState.active_character.get("deeds", [])
+		if not deeds.has(deed):
+			GameState.record_deed(deed)
+	desc_label.text = String(current["description"])
+	desc_label.visible = true
+	desc_bg.visible = true
+	return true
+
+func _return_to_main() -> void:
+	get_tree().change_scene_to_file(MAIN_SCENE)

@@ -91,15 +91,23 @@ func _show_origin() -> void:
 	if character.get("race", "") == "Elfo":
 		content.add_child(_label("REFÚGIO ÉLFICO", 27, GOLD))
 		content.add_child(_label("Uma cidade escondida entre árvores antigas, passarelas vivas e clareiras iluminadas. O mundo além da floresta espera por você."))
+		content.add_child(_label("O mapa do Refúgio Élfico ainda não foi construído.", 16, GOLD))
 	else:
 		content.add_child(_label("CIDADE HUMANA", 27, GOLD))
 		content.add_child(_label("Uma cidade movimentada, feita de mercados, oficinas, muralhas e caminhos que levam a terras desconhecidas."))
 	GameState.record_visit(origin_name)
 	content.add_child(_label("Guildas e ofícios serão descobertos conforme exploramos cada cidade. Materiais e conhecimento permitirão criar equipamentos sem receitas rígidas.", 16))
 	content.add_child(_label("Memórias de jornadas anteriores: " + str(GameState.legacies.size()), 15, GOLD))
+	if character.get("race", "") == "Humano":
+		var enter_city := _button("Entrar na Cidade Humana")
+		enter_city.pressed.connect(_enter_human_city)
+		content.add_child(enter_city)
 	var explore := _button("Explorar os arredores")
 	explore.pressed.connect(_show_exploration)
 	content.add_child(explore)
+
+func _enter_human_city() -> void:
+	get_tree().change_scene_to_file("res://scenes/human_city.tscn")
 
 func _show_exploration() -> void:
 	_clear_content()
