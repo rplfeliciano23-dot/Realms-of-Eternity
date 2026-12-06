@@ -85,6 +85,10 @@ func register_gather() -> void:
 		depleted_at = GameState.total_minutes()
 	GameState.set_node_state(node_id, gathers_left, depleted_at)
 	_update_visual()
+	if not is_depleted():
+		var tween := create_tween()
+		tween.tween_property(_visual, "scale", Vector2(1.18, 1.18), 0.09).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+		tween.tween_property(_visual, "scale", Vector2.ONE, 0.16).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
 
 func _update_visual() -> void:
 	if _visual == null:
