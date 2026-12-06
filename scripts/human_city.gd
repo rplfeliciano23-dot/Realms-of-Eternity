@@ -63,6 +63,7 @@ var inventory_open := false
 var hud: CanvasLayer = null
 var clock_label: Label = null
 var ambient: WorldAmbient = null
+var interaction_marker: Node2D = null
 
 # Nós de coleta da Cidade Humana (Marco 4): pedra e ferro perto da
 # oficina e das muralhas, ervas nos jardins e madeira nas árvores.
@@ -168,6 +169,7 @@ func _ready() -> void:
 	_build_trees()
 	_build_memorial()
 	_build_player()
+	_build_interaction_marker()
 	_build_npcs()
 	_build_interactables()
 	_build_nodes()
@@ -395,6 +397,36 @@ func _build_player() -> void:
 	camera.limit_bottom = int(MAP_SIZE.y)
 	camera.position_smoothing_enabled = false
 
+func _build_interaction_marker() -> void:
+	interaction_marker = Node2D.new()
+	interaction_marker.name = "InteractionTargetMarker"
+	interaction_marker.set_script(load("res://scripts/interaction_marker.gd"))
+	interaction_marker.z_index = 8
+	interaction_marker.visible = false
+	add_child(interaction_marker)
+
+func _update_interaction_marker() -> void:
+	if interaction_marker == null:
+		return
+	match selected_kind:
+		"npc":
+			if current_npc != null:
+				interaction_marker.call("set_target_node", current_npc)
+			else:
+				interaction_marker.call("clear_target")
+		"node":
+			if current_node != null:
+				interaction_marker.call("set_target_node", current_node)
+			else:
+				interaction_marker.call("clear_target")
+		"place":
+			if not current.is_empty():
+				interaction_marker.call("set_target_position", Vector2(current["pos"]))
+			else:
+				interaction_marker.call("clear_target")
+		_:
+			interaction_marker.call("clear_target")
+
 func _build_npcs() -> void:
 	for data in NPC_DEFS:
 		var npc := NPC.new()
@@ -412,7 +444,7 @@ func _build_interactables() -> void:
 		area.position = data["pos"]
 		var shape := CollisionShape2D.new()
 		var circle := CircleShape2D.new()
-		circle.radius = 90.0
+		circle.radius = 72.0
 		shape.shape = circle
 		area.add_child(shape)
 		area.body_entered.connect(_on_body_entered.bind(data))
@@ -458,14 +490,18 @@ func _add_touch_button(parent: Node, caption: String, action_name: String, pos: 
 func _build_touch_controls() -> void:
 	if not DisplayServer.is_touchscreen_available():
 		return
-	# Direcional virtual no canto inferior esquerdo.
-	_add_touch_button(hud, "▲", "move_up", Vector2(92, 500), Vector2(62, 62))
-	_add_touch_button(hud, "◀", "move_left", Vector2(24, 562), Vector2(62, 62))
-	_add_touch_button(hud, "▼", "move_down", Vector2(92, 562), Vector2(62, 62))
-	_add_touch_button(hud, "▶", "move_right", Vector2(160, 562), Vector2(62, 62))
-	# Ação principal e troca de alvo no canto inferior direito.
-	_add_touch_button(hud, "E\nInteragir", "interact", Vector2(1120, 548), Vector2(112, 76))
-	_add_touch_button(hud, "Alvo", "switch_target", Vector2(1038, 570), Vector2(72, 54), false)
+	# Analógico virtual: movimento em 360 graus, com intensidade variável.
+	var joystick := Control.new()
+	joystick.name = "TouchJoystick"
+	joystick.set_script(load("res://scripts/touch_joystick.gd"))
+	joystick.position = Vector2(28, 472)
+	joystick.custom_minimum_size = Vector2(176, 176)
+	joystick.size = Vector2(176, 176)
+	joystick.connect("direction_changed", Callable(player, "set_touch_direction"))
+	hud.add_child(joystick)
+	# Ação principal e seleção contextual de alvo.
+	_add_touch_button(hud, "Interagir", "interact", Vector2(1110, 548), Vector2(132, 76))
+	_add_touch_button(hud, "Alvo", "switch_target", Vector2(1028, 570), Vector2(72, 54), false)
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -658,6 +694,7 @@ func _refresh_prompt() -> void:
 		current_node = null
 		target_override = ""
 		prompt_label.visible = false
+		_update_interaction_marker()
 		return
 	var nearest_npc: NPC = null
 	var npc_dist := INF
@@ -698,6 +735,7 @@ func _refresh_prompt() -> void:
 	current_npc = nearest_npc
 	current = nearest_place
 	current_node = nearest_node
+	_update_interaction_marker()
 	# Se o alvo selecionado não é a saída, desarma a saída.
 	if selected_kind != "place" or String(current.get("id", "")) != "portao":
 		if gate_armed:
@@ -709,19 +747,19 @@ func _refresh_prompt() -> void:
 		var next_index := (kinds.find(selected_kind) + 1) % kinds.size()
 		tab_hint = "  •  Tab para alternar para " + _kind_label(kinds[next_index], nearest_npc, nearest_place, nearest_node)
 	if selected_kind == "npc":
-		prompt_label.text = "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role] + tab_hint
+		prompt_label.text = "Interagir  •  Conversar com %s (%s)" % [current_npc.npc_name, current_npc.role] + tab_hint
 		prompt_label.visible = true
 	elif selected_kind == "place":
 		if gate_armed and String(current.get("id", "")) == "portao":
 			prompt_label.text = "Pressione E novamente ou clique no botão para sair pelo portão."
 		else:
-			prompt_label.text = "Pressione E para interagir: " + String(current["title"]) + tab_hint
+			prompt_label.text = "Interagir  •  " + String(current["title"]) + tab_hint
 		prompt_label.visible = true
 	elif selected_kind == "node":
 		if current_node.is_depleted():
 			prompt_label.text = "Esgotado: %s — volta mais tarde" % current_node.title + tab_hint
 		else:
-			prompt_label.text = "Pressione E para coletar: %s (%s)" % [Materials.display_name(current_node.material_id), current_node.title] + tab_hint
+			prompt_label.text = "Coletar  •  %s (%s)" % [Materials.display_name(current_node.material_id), current_node.title] + tab_hint
 		prompt_label.visible = true
 
 # Tab percorre os tipos de alvo ao alcance em ciclo (NPC -> lugar ->
