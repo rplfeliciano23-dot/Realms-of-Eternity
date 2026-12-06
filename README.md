@@ -21,6 +21,9 @@ O mapa da Cidade Humana (scenes/human_city.tscn, 1920x1280) já pode ser explora
 ## Marco 3: NPCs com rotina, memória e diálogo contextual
 Os dois mapas têm NPCs com identidade, rotina e diálogo (scripts/npc.gd). Na Cidade Humana: Marta, mercadora do mercado, e Borin, ferreiro. No Refúgio Élfico: Elowen, anciã, e Lúthien, arqueira. Cada NPC caminha entre pontos da sua região, pausa durante a conversa e retoma depois. Perto de um NPC, E abre o diálogo (E avança as falas, Esc fecha). As falas variam com a primeira conversa ou repetição, a raça do jogador, feitos e locais já conhecidos e legados de personagens falecidos — o NPC menciona o falecido pelo nome. A memória de cada conversa (quantas vezes o personagem ativo falou com cada NPC) é guardada em `npc_memories` no save local e sobrevive a recarregar; um novo personagem começa do zero com cada NPC.
 
+## Marco 3: reações a legados de personagens falecidos
+Cada mapa tem um Memorial dos Caídos — a sudoeste da praça na Cidade Humana, a noroeste da Clareira da Lua no Refúgio Élfico. Pressionar E no memorial presta homenagem ao legado mais recente ainda sem homenagem (regista o feito "Prestou homenagem a <nome>" e um evento na linha do tempo, uma vez por legado); sem legados, ou com todos já homenageados, o memorial mostra o estado e não regista nada de novo. Os NPCs reagem aos legados que passaram pelo seu lugar: choram o falecido pelo nome, raça e causa da morte só na primeira conversa depois da morte; notam a semelhança quando o sucessor tem a mesma raça ou origem do legado; depois da homenagem, contam uma memória com os lugares visitados e os feitos reais do legado; e a primeira saudação de cada NPC a um novo personagem refere o legado mais recente pelo nome. O diário mostra cada legado com a causa da morte em destaque e o marcador de homenageado (com a data). Homenagens, lutos e memórias partilhadas são guardados no save local (versão 1, sem mudar o formato); saves antigos carregam com tudo vazio, sem perder nada.
+
 ## Marco 3: diário — registo visível da jornada
 O diário (scripts/journal.gd) lê apenas o que já existe no save local e mostra: personagem ativo, locais visitados, feitos, conversas com NPCs (só do personagem ativo, com o nome de cada NPC), linha do tempo dos acontecimentos e legados dos personagens falecidos — com estados vazios claros quando ainda não há nada. Abre pelo botão "Ver registro da jornada" na tela de origem, pelo botão "Diário (J)" no HUD dos dois mapas ou pela tecla J; fechar (botão, Esc ou J) volta ao mesmo sítio, sem mexer na posição do jogador. Não muda o formato do save.
 
@@ -39,10 +42,10 @@ O mapa do Refúgio Élfico (scenes/elf_refuge.tscn, 1920x1280) já pode ser expl
 3. Execute a cena principal.
 
 ## Persistência
-O estado do mundo é salvo em user://world_state.json. O arquivo guarda personagem ativo, personagens falecidos, eventos e a memória dos NPCs (npc_memories), além do dia, da hora e do clima actuais, o inventário do personagem ativo e o estado dos nós de coleta. Não apague esse arquivo se quiser preservar os legados locais.
+O estado do mundo é salvo em user://world_state.json. O arquivo guarda personagem ativo, personagens falecidos, eventos e a memória dos NPCs (npc_memories), além do dia, da hora e do clima actuais, o inventário do personagem ativo, o estado dos nós de coleta e as homenagens, os lutos e as memórias partilhadas dos legados. Não apague esse arquivo se quiser preservar os legados locais.
 
 ## Estrutura
-- scripts/autoload/game_state.gd: estado persistente, raças, eventos, memória de NPCs, morte permanente, relógio e clima, inventário e estado dos nós de coleta.
+- scripts/autoload/game_state.gd: estado persistente, raças, eventos, memória de NPCs, morte permanente, relógio e clima, inventário e estado dos nós de coleta, homenagens e reações a legados.
 - scripts/materials.gd: materiais coletáveis (nomes, cores, descrições) e regras da coleta.
 - scripts/gather_node.gd: nós de coleta (rendimento, esgotamento, crescimento).
 - scripts/inventory.gd: painel do inventário.

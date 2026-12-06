@@ -40,6 +40,24 @@ const NODE_GATHERS := 3
 const NODE_RESPAWN_MINUTES := 360.0
 var node_states: Dictionary = {}
 
+# Reações a legados (Marco 3 — último item).
+# homages[legacy_key] = {"name": ..., "race": ..., "at": ..., "day": int,
+# "hour": ..., "by": ...} guarda a homenagem prestada a cada legado
+# no Memorial dos Caídos (uma por legado, no mundo inteiro).
+# mourned[npc_id] = [legacy_key, ...] guarda os legados que cada NPC
+# já chorou em diálogo (a linha de luto só aparece na primeira
+# conversa depois da morte, por legado e por NPC).
+# memories_shared[npc_id] = [legacy_key, ...] guarda os legados sobre
+# os quais cada NPC já contou a memória mais profunda (só na primeira
+# conversa depois da homenagem a esse legado).
+# A chave de um legado é o id do personagem (o legado é uma cópia do
+# personagem ativo na morte); legados de saves antigos sem "id" usam
+# nome|raça|data da morte. Migração: saves v1 antigos não têm estes
+# campos; _load_world usa {} como padrão, sem perder nada.
+var homages: Dictionary = {}
+var mourned: Dictionary = {}
+var memories_shared: Dictionary = {}
+
 # Relógio e clima do mundo (Marco 3 — dia/noite e clima).
 # world_minutes: minutos de jogo desde as 00:00 (0..1439). O dia começa
 # às 08:00 (480) e o clima começa limpo. Só avançam enquanto um mapa
@@ -110,6 +128,96 @@ func get_legacy_mentions(place: String) -> Array[String]:
 		if old.get("visited_places", []).has(place):
 			mentions.append("Dizem que %s, %s, passou por aqui." % [old.get("name", "Alguém"), old.get("race", "viajante")])
 	return mentions
+
+# ---------------------------------------------------------------- reações a legados
+
+# Chave estável de um legado (ver o comentário dos campos acima).
+func legacy_key(legacy: Dictionary) -> String:
+	var id := String(legacy.get("id", ""))
+	if id != "":
+		return id
+	return "%s|%s|%s" % [legacy.get("name", ""), legacy.get("race", ""), legacy.get("died_at", "")]
+
+# Legados que visitaram algum dos lugares dados, do mais recente para
+# o mais antigo.
+func legacies_at_places(places: Array) -> Array[Dictionary]:
+	var found: Array[Dictionary] = []
+	for i in range(legacies.size() - 1, -1, -1):
+		var old: Dictionary = legacies[i]
+		var visited: Array = old.get("visited_places", [])
+		for place in places:
+			if visited.has(place):
+				found.append(old)
+				break
+	return found
+
+func has_paid_homage(legacy: Dictionary) -> bool:
+	return homages.has(legacy_key(legacy))
+
+# Presta homenagem a um legado no Memorial dos Caídos: regista o
+# feito "Prestou homenagem a <nome>" (só uma vez, para o personagem
+# ativo) e um evento "homenagem_legado" na linha do tempo. Uma segunda
+# homenagem ao mesmo legado não regista nada de novo.
+# Devolve {"honored": bool, "name": String}.
+func pay_homage(legacy: Dictionary) -> Dictionary:
+	var lname := String(legacy.get("name", "Alguém"))
+	if legacy.is_empty() or homages.has(legacy_key(legacy)):
+		return {"honored": false, "name": lname}
+	homages[legacy_key(legacy)] = {
+		"name": lname, "race": String(legacy.get("race", "viajante")),
+		"at": Time.get_datetime_string_from_system(true),
+		"day": world_day, "hour": WorldClock.format_hour(world_minutes),
+		"by": String(active_character.get("name", "")),
+	}
+	_record_event("homenagem_legado", {
+		"legacy": lname, "race": String(legacy.get("race", "viajante")),
+		"character": String(active_character.get("name", "")),
+	})
+	if not active_character.is_empty():
+		var deed := "Prestou homenagem a " + lname
+		if not (active_character.get("deeds", []) as Array).has(deed):
+			record_deed(deed)
+	_save_world()
+	return {"honored": true, "name": lname}
+
+# O legado mais recente ainda sem homenagem (ou {} se todos já foram
+# homenageados ou não há legados).
+func most_recent_unhonored_legacy() -> Dictionary:
+	for i in range(legacies.size() - 1, -1, -1):
+		var old: Dictionary = legacies[i]
+		if not homages.has(legacy_key(old)):
+			return old
+	return {}
+
+func _mourned_list(npc_id: String) -> Array:
+	var list: Variant = mourned.get(npc_id, [])
+	return list if list is Array else []
+
+func has_mourned(npc_id: String, legacy: Dictionary) -> bool:
+	return _mourned_list(npc_id).has(legacy_key(legacy))
+
+func mark_mourned(npc_id: String, legacy: Dictionary) -> void:
+	var list := _mourned_list(npc_id)
+	var key := legacy_key(legacy)
+	if not list.has(key):
+		list.append(key)
+		mourned[npc_id] = list
+		_save_world()
+
+func _shared_list(npc_id: String) -> Array:
+	var list: Variant = memories_shared.get(npc_id, [])
+	return list if list is Array else []
+
+func has_shared_memory(npc_id: String, legacy: Dictionary) -> bool:
+	return _shared_list(npc_id).has(legacy_key(legacy))
+
+func mark_memory_shared(npc_id: String, legacy: Dictionary) -> void:
+	var list := _shared_list(npc_id)
+	var key := legacy_key(legacy)
+	if not list.has(key):
+		list.append(key)
+		memories_shared[npc_id] = list
+		_save_world()
 
 # ---------------------------------------------------------------- memória de NPCs
 
@@ -261,7 +369,7 @@ func record_local_event(event_name: String, text: String) -> void:
 	_save_world()
 
 func _save_world() -> void:
-	var data := {"active_character": active_character, "legacies": legacies, "world_events": world_events, "npc_memories": npc_memories, "node_states": node_states, "world_day": world_day, "world_minutes": world_minutes, "world_weather": world_weather, "version": 1}
+	var data := {"active_character": active_character, "legacies": legacies, "world_events": world_events, "npc_memories": npc_memories, "node_states": node_states, "homages": homages, "mourned": mourned, "memories_shared": memories_shared, "world_day": world_day, "world_minutes": world_minutes, "world_weather": world_weather, "version": 1}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file: file.store_string(JSON.stringify(data, "\t"))
 
@@ -283,6 +391,14 @@ func _load_world() -> void:
 		node_states = nodes if nodes is Dictionary else {}
 		if not active_character.is_empty() and not active_character.has("inventory"):
 			active_character["inventory"] = {}
+		# Saves v1 antigos não têm "homages", "mourned" nem
+		# "memories_shared": padrões vazios, sem perder nada.
+		var hom: Variant = parsed.get("homages", {})
+		homages = hom if hom is Dictionary else {}
+		var mou: Variant = parsed.get("mourned", {})
+		mourned = mou if mou is Dictionary else {}
+		var mem2: Variant = parsed.get("memories_shared", {})
+		memories_shared = mem2 if mem2 is Dictionary else {}
 		# Saves v1 antigos não têm relógio nem clima: dia 1, 08:00, limpo.
 		world_day = maxi(1, int(parsed.get("world_day", 1)))
 		world_minutes = clampf(float(parsed.get("world_minutes", 480.0)), 0.0, WorldClock.MINUTES_PER_DAY - 1.0)

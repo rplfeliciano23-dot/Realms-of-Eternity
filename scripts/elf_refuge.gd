@@ -21,6 +21,8 @@ extends Node2D
 ## (scripts/inventory.gd, tecla I). Um nó ao alcance é um terceiro tipo
 ## de alvo: o E ativa o mais próximo entre NPC, lugar e nó, e o Tab
 ## percorre os três, para todos serem alcançáveis do mesmo sítio.
+## Marco 3 (reações a legados): Memorial dos Caídos a noroeste da
+## Clareira da Lua — E presta homenagem ao legado mais recente sem homenagem.
 
 const MAP_SIZE := Vector2(1920, 1280)
 const WALL := 48.0
@@ -105,6 +107,15 @@ const INTERACTABLES := [
 		"deed": "",
 	},
 	{
+		# Memorial dos Caídos (Marco 3 — reações a legados): a noroeste
+		# da Clareira da Lua, longe dos nós de coleta e das rotas das
+		# NPCs. A descrição é dinâmica (ver _pay_respects).
+		"id": "memorial", "title": "Memorial dos Caídos", "pos": Vector2(1250, 800),
+		"place": "Memorial dos Caídos",
+		"description": "Memorial dos Caídos: uma pedra onde ficam gravados os nomes de quem partiu. Pressione E para prestar homenagem.",
+		"deed": "",
+	},
+	{
 		"id": "trilha", "title": "Trilha de Saída", "pos": Vector2(960, 1150),
 		"place": "Trilha de Saída do Refúgio Élfico",
 		"description": "Trilha de Saída: o caminho que deixa o refúgio e desce para as terras além da floresta. O refúgio fica para trás, mas a floresta acompanha quem parte.",
@@ -158,6 +169,7 @@ func _ready() -> void:
 	_build_forest_edge()
 	_build_trees()
 	_build_dwellings()
+	_build_memorial()
 	_build_player()
 	_build_npcs()
 	_build_interactables()
@@ -293,6 +305,14 @@ func _build_dwellings() -> void:
 	# Trilha de saída: caminho visual na borda sul, com colisão própria.
 	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#6a5a3a"))
 	_label(self, "TRILHA", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
+
+func _build_memorial() -> void:
+	# Memorial dos Caídos (Marco 3 — reações a legados): laje de pedra
+	# a noroeste da Clareira da Lua. Não é sólido: o jogador
+	# aproxima-se para prestar homenagem com E.
+	_rect(self, Vector2(1220, 760), Vector2(60, 80), Color("#5a5a60"))
+	_rect(self, Vector2(1220, 760), Vector2(60, 12), Color("#8a8a92"))
+	_label(self, "MEMORIAL", Vector2(1215, 850), 15, Color("#d7b36a"))
 
 func _build_player() -> void:
 	player = CharacterBody2D.new()
@@ -679,6 +699,10 @@ func try_interact() -> bool:
 	if selected_kind != "place" or current.is_empty():
 		return false
 	var place: String = current["place"]
+	if String(current["id"]) == "memorial":
+		GameState.record_visit(place)
+		_pay_respects()
+		return true
 	if String(current["id"]) == "trilha":
 		GameState.record_visit(place)
 		if exit_armed:
@@ -727,6 +751,39 @@ func _gather_node(node: GatherNode) -> void:
 		return
 	node.register_gather()
 	desc_label.text = "Você coletou %d %s. (Inventário: %d/%d)" % [added, Materials.display_name(node.material_id), GameState.inventory_total(), GameState.INVENTORY_CAPACITY]
+	desc_label.visible = true
+	desc_bg.visible = true
+
+# Homenagem no Memorial dos Caídos (Marco 3 — reações a legados):
+# um E presta homenagem ao legado mais recente ainda sem homenagem
+# (feito + evento, só uma vez por legado). Sem legados, ou com todos
+# já homenageados, mostra o estado e não regista nada de novo. A
+# descrição lista sempre os caídos pelo nome.
+func _pay_respects() -> void:
+	var names := PackedStringArray()
+	for old in GameState.legacies:
+		names.append(String(old.get("name", "Alguém")))
+	if GameState.legacies.is_empty():
+		desc_label.text = "Memorial dos Caídos: uma pedra lisa e vazia. Ainda ninguém partiu — que assim continue por muito tempo."
+		desc_label.visible = true
+		desc_bg.visible = true
+		return
+	var target: Dictionary = GameState.most_recent_unhonored_legacy()
+	if target.is_empty():
+		desc_label.text = "Memorial dos Caídos — nomes gravados: %s. Todos já foram homenageados — as velas aqui nunca se apagam." % ", ".join(names)
+		desc_label.visible = true
+		desc_bg.visible = true
+		return
+	var result: Dictionary = GameState.pay_homage(target)
+	if bool(result.get("honored", false)):
+		desc_label.text = "Você presta homenagem a %s, %s. O nome fica gravado na pedra, e a história de %s não se perde. Nomes gravados: %s." % [
+			String(result.get("name", "Alguém")),
+			String(target.get("race", "viajante")),
+			String(result.get("name", "Alguém")),
+			", ".join(names),
+		]
+	else:
+		desc_label.text = "Memorial dos Caídos — nomes gravados: %s." % ", ".join(names)
 	desc_label.visible = true
 	desc_bg.visible = true
 

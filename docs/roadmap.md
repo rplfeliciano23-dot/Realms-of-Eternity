@@ -18,7 +18,7 @@
 ## Marco 3: mundo vivo
 - [x] NPCs com rotina, identidade, memória e diálogo contextual.
 - [x] Registro de locais visitados e feitos relevantes.
-- [ ] Reações a legados de personagens falecidos.
+- [x] Reações a legados de personagens falecidos.
 - [x] Dia/noite, clima e eventos locais.
 
 ## Marco 4: sobrevivência e criação

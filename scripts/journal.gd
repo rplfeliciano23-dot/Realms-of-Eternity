@@ -189,16 +189,28 @@ func _build_sections(content: VBoxContainer) -> void:
 	for i in range(GameState.world_events.size() - 1, -1, -1):
 		event_lines.append(_format_event(GameState.world_events[i]))
 	_section(content, "LINHA DO TEMPO (%d)" % event_lines.size(), event_lines, "Ainda nenhum acontecimento registado.")
-	# 6. Legados.
+	# 6. Legados (Marco 3 — reações a legados): cada caído mostra a
+	# causa da morte em destaque e se já foi homenageado no Memorial
+	# dos Caídos (com a data da homenagem).
 	var legacy_lines: Array[String] = []
 	for old in GameState.legacies:
-		var block := "%s — %s, de %s. Morreu em %s (%s)." % [
+		var block := "%s — %s, de %s. Morreu: %s, em %s." % [
 			String(old.get("name", "Alguém")),
 			String(old.get("race", "viajante")),
 			String(old.get("origin", "")),
-			String(old.get("died_at", "")),
 			String(old.get("death_cause", "destino desconhecido")),
+			String(old.get("died_at", "")),
 		]
+		var key := GameState.legacy_key(old)
+		if GameState.homages.has(key):
+			var h: Dictionary = GameState.homages[key]
+			block += " Homenageado em %s (Dia %d, %s)." % [
+				String(h.get("at", "")),
+				int(h.get("day", 1)),
+				String(h.get("hour", "")),
+			]
+		else:
+			block += " Ainda não homenageado."
 		var old_places: Array = old.get("visited_places", [])
 		if old_places.is_empty():
 			block += " Não visitou nenhum local registado."
@@ -257,6 +269,12 @@ func _format_event(ev: Dictionary) -> String:
 			text = "%s coletou %s pela primeira vez." % [
 				String(d.get("character", "Alguém")),
 				String(d.get("name", "um material")),
+			]
+		"homenagem_legado":
+			text = "%s prestou homenagem a %s (%s) no Memorial dos Caídos." % [
+				String(d.get("character", "Alguém")),
+				String(d.get("legacy", "um caído")),
+				String(d.get("race", "")),
 			]
 		"evento_local":
 			text = "%s — Dia %d, %s." % [

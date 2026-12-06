@@ -178,7 +178,16 @@ func build_dialogue() -> Array[String]:
 	var talks := talk_count()
 	# 1. Saudação: primeira conversa x repetição (o contador é o número
 	# de conversas anteriores; a conversa atual ainda não foi registada).
-	if talks == 0:
+	# Sucessor: quando há legados e este personagem ainda nunca falou
+	# com o NPC, a primeira saudação lembra o legado mais recente.
+	if talks == 0 and not GameState.legacies.is_empty():
+		var recent: Dictionary = GameState.legacies[GameState.legacies.size() - 1]
+		lines.append("Um novo rosto por aqui... O último que passou foi %s, %s. Que a sua jornada seja longa, %s." % [
+			recent.get("name", "Alguém"),
+			recent.get("race", "viajante"),
+			player_name,
+		])
+	elif talks == 0:
 		lines.append(first_greeting.replace("{name}", player_name))
 	else:
 		lines.append(repeat_greeting.replace("{name}", player_name).replace("{talks}", str(talks + 1)))
@@ -206,23 +215,72 @@ func build_dialogue() -> Array[String]:
 		lines.append(night_line.replace("{name}", player_name))
 	elif GameState.world_weather == WorldClock.WEATHER_RAIN and rain_line != "":
 		lines.append(rain_line.replace("{name}", player_name))
-	# 4. Legado: o NPC menciona um personagem falecido que passou pelo
-	# lugar dele (o mais recente primeiro). Sem legados, a linha não existe.
-	var legacy_line := _legacy_line()
-	if legacy_line != "":
-		lines.append(legacy_line)
+	# 4. Reações a legados (Marco 3 — reações a legados): luto na
+	# primeira conversa depois da morte, semelhança do sucessor com o
+	# legado e memória mais profunda depois da homenagem. Substituem a
+	# antiga linha genérica, que repetia sempre a mesma frase.
+	for line in _legacy_reaction_lines(player_name, race, String(ch.get("origin", ""))):
+		lines.append(line)
 	# 5. Despedida.
 	lines.append(farewell.replace("{name}", player_name))
 	return lines
 
-func _legacy_line() -> String:
-	for i in range(GameState.legacies.size() - 1, -1, -1):
-		var old: Dictionary = GameState.legacies[i]
-		var visited: Array = old.get("visited_places", [])
-		if visited.has(legacy_place) or visited.has(home_place):
-			return "Dizem que %s, %s, passou por aqui antes. Que a história de %s não se perca." % [
+# Linhas de reação a legados, por ordem: luto, semelhança, memória.
+# Luto: o legado mais recente do lugar do NPC ainda não chorado por
+# este NPC — aparece só na primeira conversa depois dessa morte e
+# fica marcado como chorado (ver GameState.mourned).
+# Semelhança: o legado mais recente do lugar com a mesma raça ou
+# origem do personagem ativo.
+# Memória: o legado mais recente do lugar já homenageado no Memorial
+# e sobre o qual este NPC ainda não contou a memória — aparece só na
+# primeira conversa depois da homenagem e usa os dados reais do
+# legado (quantos lugares visitou e o primeiro feito).
+func _legacy_reaction_lines(player_name: String, race: String, origin: String) -> Array[String]:
+	var lines: Array[String] = []
+	var candidates: Array[Dictionary] = GameState.legacies_at_places([legacy_place, home_place])
+	if candidates.is_empty():
+		return lines
+	# Luto.
+	for old in candidates:
+		if not GameState.has_mourned(npc_id, old):
+			GameState.mark_mourned(npc_id, old)
+			lines.append("Ainda me lembro de %s, %s. Morreu — %s. Passou por aqui antes de partir, e este lugar não esquece quem passa." % [
 				old.get("name", "Alguém"),
 				old.get("race", "viajante"),
+				old.get("death_cause", "destino desconhecido"),
+			])
+			break
+	# Semelhança.
+	for old in candidates:
+		if String(old.get("race", "")) == race or String(old.get("origin", "")) == origin:
+			lines.append("Você me faz lembrar %s, %s. Também passou por aqui, com o mesmo jeito de andar e de olhar para o mundo." % [
 				old.get("name", "Alguém"),
+				old.get("race", "viajante"),
+			])
+			break
+	# Memória depois da homenagem.
+	for old in candidates:
+		if GameState.has_paid_homage(old) and not GameState.has_shared_memory(npc_id, old):
+			GameState.mark_memory_shared(npc_id, old)
+			var places: Array = old.get("visited_places", [])
+			var deeds: Array = old.get("deeds", [])
+			var memory := "Depois da sua homenagem, lembrei-me melhor de %s. Visitou %d %s" % [
+				old.get("name", "Alguém"),
+				places.size(),
+				"lugar" if places.size() == 1 else "lugares",
 			]
-	return ""
+			if not places.is_empty():
+				memory += " — " + _join_places(places)
+			if not deeds.is_empty():
+				memory += " — e fez isto: %s." % String(deeds[0])
+			else:
+				memory += ", e nunca esquecerei a sua passagem por aqui."
+			lines.append(memory)
+			break
+	return lines
+
+func _join_places(places: Array) -> String:
+	var parts := PackedStringArray()
+	for p in places:
+		parts.append(str(p))
+	return ", ".join(parts)
