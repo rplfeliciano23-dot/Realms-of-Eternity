@@ -161,9 +161,11 @@ const NPC_DEFS := [
 ]
 
 func _ready() -> void:
+	y_sort_enabled = true
 	_build_ground()
 	_build_walls()
 	_build_buildings()
+	_build_trees()
 	_build_memorial()
 	_build_player()
 	_build_npcs()
@@ -241,12 +243,100 @@ func _label(parent: Node, text: String, pos: Vector2, size: int = 18, color: Col
 	return label
 
 func _build_ground() -> void:
-	_rect(self, Vector2.ZERO, MAP_SIZE, Color("#5d6b4f"))
-	# Ruas de pedra: uma horizontal e uma vertical, cruzando na praça.
-	_rect(self, Vector2(0, 600), Vector2(1920, 140), Color("#8d8578"))
-	_rect(self, Vector2(890, 0), Vector2(140, 1280), Color("#8d8578"))
-	# Praça central.
-	_rect(self, Vector2(820, 530), Vector2(280, 280), Color("#a89a7d"))
+	_add_tiled_art("ground_city.png", Vector2.ZERO, MAP_SIZE, -30)
+	_add_tiled_art("ground_street.png", Vector2(0, 612), Vector2(1920, 96), -20)
+	_add_tiled_art("ground_street.png", Vector2(912, 0), Vector2(96, 1280), -20)
+	_add_tiled_art("ground_city.png", Vector2(816, 520), Vector2(288, 288), -10)
+
+func _add_tiled_art(asset_name: String, world_pos: Vector2, area_size: Vector2, layer: int) -> void:
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		_rect(self, world_pos, area_size, Color("#5d6b4f"))
+		return
+	# Monta uma textura final com exatamente a dimensão solicitada.
+	# Isso evita que controles TextureRect ou regiões de Sprite2D ampliem
+	# visualmente o caminho por causa do tamanho intrínseco do PNG.
+	var source := art.get_image()
+	var target_width := maxi(1, roundi(area_size.x))
+	var target_height := maxi(1, roundi(area_size.y))
+	var tiled := Image.create(target_width, target_height, false, source.get_format())
+	for y in range(0, target_height, source.get_height()):
+		for x in range(0, target_width, source.get_width()):
+			var copy_width := mini(source.get_width(), target_width - x)
+			var copy_height := mini(source.get_height(), target_height - y)
+			tiled.blit_rect(
+				source,
+				Rect2i(0, 0, copy_width, copy_height),
+				Vector2i(x, y)
+			)
+	var sprite := Sprite2D.new()
+	sprite.name = "Terrain_" + asset_name.get_basename()
+	sprite.texture = ImageTexture.create_from_image(tiled)
+	sprite.centered = false
+	sprite.position = world_pos
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.z_index = layer
+	add_child(sprite)
+
+func _solid_art(asset_name: String, center: Vector2, collision_size: Vector2, scale_value: float, node_name: String) -> void:
+	var body := StaticBody2D.new()
+	body.name = "Collision_" + node_name
+	body.position = center
+	var shape := CollisionShape2D.new()
+	var rect_shape := RectangleShape2D.new()
+	rect_shape.size = collision_size
+	shape.shape = rect_shape
+	body.add_child(shape)
+	add_child(body)
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		var fallback := ColorRect.new()
+		fallback.color = Color("#6a6a72")
+		fallback.size = collision_size
+		fallback.position = center - collision_size * 0.5
+		fallback.z_index = 1
+		add_child(fallback)
+		return
+	var sprite := Sprite2D.new()
+	sprite.name = node_name
+	sprite.texture = art
+	sprite.centered = false
+	sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+	sprite.position = center + Vector2(0, collision_size.y * 0.5)
+	sprite.scale = Vector2.ONE * scale_value
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	sprite.z_index = 0
+	add_child(sprite)
+
+func _build_trees() -> void:
+	_add_tree("tree_a.png", Vector2(760, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(1260, 390), 0.24)
+	_add_tree("tree_b.png", Vector2(620, 1060), 0.24)
+	_add_tree("tree_a.png", Vector2(1320, 1060), 0.24)
+
+func _add_tree(asset_name: String, base_position: Vector2, art_scale: float) -> void:
+	var art := ArtPack.texture(asset_name)
+	if art == null:
+		return
+	var tree := Node2D.new()
+	tree.name = "DecorativeTree_" + str(roundi(base_position.x)) + "_" + str(roundi(base_position.y))
+	tree.position = base_position
+	var sprite := Sprite2D.new()
+	sprite.texture = art
+	sprite.centered = false
+	sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+	sprite.scale = Vector2.ONE * art_scale
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tree.add_child(sprite)
+	var trunk_body := StaticBody2D.new()
+	trunk_body.position = Vector2(0, -10)
+	var trunk_shape := CollisionShape2D.new()
+	var trunk_rect := RectangleShape2D.new()
+	trunk_rect.size = Vector2(34, 24)
+	trunk_shape.shape = trunk_rect
+	trunk_body.add_child(trunk_shape)
+	tree.add_child(trunk_body)
+	add_child(tree)
 
 func _build_walls() -> void:
 	_solid_rect(Vector2(0, 0), Vector2(1920, WALL), Color("#5a5148"))
@@ -256,33 +346,32 @@ func _build_walls() -> void:
 	_label(self, "MURALHA NORTE", Vector2(860, 12), 16, Color("#d7b36a"))
 
 func _build_buildings() -> void:
-	# Mercado, a oeste da praça.
-	_solid_rect(Vector2(280, 260), Vector2(340, 220), Color("#8a5a3a"))
-	_label(self, "MERCADO", Vector2(390, 350), 22, Color("#f2eee5"))
-	# Oficina do ferreiro, a leste da praça.
-	_solid_rect(Vector2(1300, 260), Vector2(340, 220), Color("#6a6a72"))
-	_label(self, "OFICINA", Vector2(1410, 350), 22, Color("#f2eee5"))
-	# Casas ao sul.
-	_solid_rect(Vector2(280, 880), Vector2(260, 180), Color("#7a6a4a"))
-	_label(self, "CASA", Vector2(370, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(700, 880), Vector2(260, 180), Color("#5a6a7a"))
-	_label(self, "CASA", Vector2(790, 950), 18, Color("#f2eee5"))
-	_solid_rect(Vector2(1360, 880), Vector2(260, 180), Color("#7a5a5a"))
-	_label(self, "CASA", Vector2(1450, 950), 18, Color("#f2eee5"))
-	# Fonte da praça (sólida, no centro-norte da praça).
-	_solid_rect(Vector2(915, 455), Vector2(90, 90), Color("#4a7a9a"))
-	_label(self, "FONTE", Vector2(925, 485), 16, Color("#f2eee5"))
-	# Portão sul: porta visual na muralha, com colisão própria.
+	# A arte é ancorada pela base; as colisões continuam simples e independentes.
+	_solid_art("market.png", Vector2(450, 370), Vector2(300, 190), 0.29, "MarketArt")
+	_solid_art("forge.png", Vector2(1470, 370), Vector2(300, 190), 0.29, "ForgeArt")
+	_solid_art("house.png", Vector2(410, 970), Vector2(230, 160), 0.25, "HouseWestArt")
+	_solid_art("house.png", Vector2(830, 970), Vector2(230, 160), 0.25, "HouseCenterArt")
+	_solid_art("house.png", Vector2(1490, 970), Vector2(230, 160), 0.25, "HouseEastArt")
+	_solid_art("fountain.png", Vector2(960, 575), Vector2(80, 80), 0.25, "FountainArt")
+	# Portão continua com a geometria de colisão atual.
 	_solid_rect(Vector2(880, MAP_SIZE.y - WALL - 52), Vector2(160, 52), Color("#3a2f22"))
 	_label(self, "PORTÃO", Vector2(905, MAP_SIZE.y - WALL - 44), 18, Color("#d7b36a"))
 
 func _build_memorial() -> void:
-	# Memorial dos Caídos (Marco 3 — reações a legados): laje de pedra
-	# a sudoeste da praça, perto da fonte. Não é sólido: o jogador
-	# aproxima-se para prestar homenagem com E.
-	_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
-	_rect(self, Vector2(730, 740), Vector2(60, 12), Color("#8a8a92"))
-	_label(self, "MEMORIAL", Vector2(725, 830), 15, Color("#d7b36a"))
+	var art := ArtPack.texture("memorial.png")
+	if art != null:
+		var sprite := Sprite2D.new()
+		sprite.name = "MemorialArt"
+		sprite.texture = art
+		sprite.centered = false
+		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+		sprite.position = Vector2(760, 820)
+		sprite.scale = Vector2.ONE * 0.16
+		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		add_child(sprite)
+	else:
+		_rect(self, Vector2(730, 740), Vector2(60, 80), Color("#5a5a60"))
+	_label(self, "MEMORIAL", Vector2(700, 835), 15, Color("#d7b36a"))
 
 func _build_player() -> void:
 	player = CharacterBody2D.new()
@@ -329,13 +418,14 @@ func _build_interactables() -> void:
 		area.body_entered.connect(_on_body_entered.bind(data))
 		area.body_exited.connect(_on_body_exited.bind(data))
 		add_child(area)
-		# Marcador dourado no chão, para o jogador ver onde interagir.
-		var marker := ColorRect.new()
-		marker.color = Color("#d7b36a")
-		marker.size = Vector2(24, 24)
-		marker.position = Vector2(data["pos"].x - 12, data["pos"].y + 34)
-		add_child(marker)
-		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
+		# O ponto de interação é invisível: a arte do próprio local
+		# identifica o destino, sem quadrados provisórios sobre o cenário.
+		var title_y := float(data["pos"].y) + 76.0
+		if String(data["id"]) == "fonte":
+			title_y = float(data["pos"].y) + 92.0
+		elif String(data["id"]) == "memorial":
+			title_y = float(data["pos"].y) + 88.0
+		_label(self, String(data["title"]), Vector2(data["pos"].x - 90, title_y), 15, Color("#f2eee5"))
 
 func _build_nodes() -> void:
 	for data in NODES:
@@ -345,6 +435,37 @@ func _build_nodes() -> void:
 		node.setup(data)
 		node.player_near.connect(_on_node_near)
 		node.player_left.connect(_on_node_left)
+
+func _add_touch_button(parent: Node, caption: String, action_name: String, pos: Vector2, button_size: Vector2, hold: bool = true) -> void:
+	var touch_button := Button.new()
+	touch_button.text = caption
+	touch_button.position = pos
+	touch_button.custom_minimum_size = button_size
+	touch_button.size = button_size
+	touch_button.focus_mode = Control.FOCUS_NONE
+	touch_button.modulate = Color(1, 1, 1, 0.82)
+	touch_button.add_theme_font_size_override("font_size", 20)
+	if hold:
+		touch_button.button_down.connect(func(): Input.action_press(action_name))
+		touch_button.button_up.connect(func(): Input.action_release(action_name))
+	else:
+		touch_button.pressed.connect(func():
+			Input.action_press(action_name)
+			Input.action_release(action_name)
+		)
+	parent.add_child(touch_button)
+
+func _build_touch_controls() -> void:
+	if not DisplayServer.is_touchscreen_available():
+		return
+	# Direcional virtual no canto inferior esquerdo.
+	_add_touch_button(hud, "▲", "move_up", Vector2(92, 500), Vector2(62, 62))
+	_add_touch_button(hud, "◀", "move_left", Vector2(24, 562), Vector2(62, 62))
+	_add_touch_button(hud, "▼", "move_down", Vector2(92, 562), Vector2(62, 62))
+	_add_touch_button(hud, "▶", "move_right", Vector2(160, 562), Vector2(62, 62))
+	# Ação principal e troca de alvo no canto inferior direito.
+	_add_touch_button(hud, "E\nInteragir", "interact", Vector2(1120, 548), Vector2(112, 76))
+	_add_touch_button(hud, "Alvo", "switch_target", Vector2(1038, 570), Vector2(72, 54), false)
 
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
@@ -414,6 +535,7 @@ func _build_hud() -> void:
 	dialogue_label.visible = false
 	dialogue_hint_label = _label(hud, "E para continuar  •  Esc para fechar", Vector2(260, 586), 14, Color("#d7b36a"))
 	dialogue_hint_label.visible = false
+	_build_touch_controls()
 
 func _build_ambient() -> void:
 	# O ambiente fica por cima do mundo e por baixo do HUD (o HUD é um

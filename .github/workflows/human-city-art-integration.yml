@@ -1,0 +1,39 @@
+name: Human city art integration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/art_pack.gd"
+      - "scripts/player.gd"
+      - "scripts/npc.gd"
+      - "scripts/gather_node.gd"
+      - "scripts/human_city.gd"
+      - "assets/art/source/realms-art-pack.zip"
+      - ".github/workflows/human-city-art-integration.yml"
+  push:
+    branches: [art/integrate-human-city]
+  workflow_dispatch:
+
+jobs:
+  validate-human-city:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Godot 4.7.2
+        uses: chickensoft-games/setup-godot@v1
+        with:
+          version: 4.7.2
+          use-dotnet: false
+          include-templates: false
+
+      - name: Import project resources and register global classes
+        run: godot --headless --editor --path . --quit
+
+      - name: Run human city scene
+        run: godot --headless --path . --scene scenes/human_city.tscn --quit-after 10
+
+      - name: Run main scene smoke test
+        run: godot --headless --path . --scene scenes/main.tscn --quit-after 5
