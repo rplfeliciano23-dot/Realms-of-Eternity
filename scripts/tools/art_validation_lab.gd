@@ -79,7 +79,7 @@ func _ready() -> void:
 	]
 	_add_message(summary, Color("#b9e6c9") if _failed_assets.is_empty() else Color("#ffcc80"))
 	if not _failed_assets.is_empty():
-		_add_message("Verificar: " + ", ".join(_failed_assets), Color("#ff8a80"))
+		_add_message("Verificar: " + ", ".join(PackedStringArray(_failed_assets)), Color("#ff8a80"))
 
 func _find_archive_path(paths: PackedStringArray, file_name: String) -> String:
 	for path in paths:
@@ -107,13 +107,17 @@ func _add_message(value: String, color: Color) -> void:
 
 func _add_asset_card(index: int, asset_name: String, texture: Texture2D) -> void:
 	var column := index % COLUMNS
-	var row := index / COLUMNS
+	var row := int(index / COLUMNS)
 	var card_position := Vector2(
 		START_X + column * CELL_WIDTH,
 		START_Y + row * CELL_HEIGHT
 	)
-	draw_rect(Rect2(card_position, Vector2(CELL_WIDTH - 6, CELL_HEIGHT - 8)), Color("#182b37"), true)
-	draw_rect(Rect2(card_position, Vector2(CELL_WIDTH - 6, CELL_HEIGHT - 8)), Color("#3d5965"), false, 1.0)
+	var card := ColorRect.new()
+	card.position = card_position
+	card.size = Vector2(CELL_WIDTH - 6, CELL_HEIGHT - 8)
+	card.color = Color("#182b37")
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(card)
 
 	if texture != null:
 		var sprite := Sprite2D.new()
