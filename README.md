@@ -1,26 +1,32 @@
 # Realms of Eternity
 
-Reinício limpo do projeto. Esta base não reutiliza cenas, scripts, sistemas ou conteúdo da implementação anterior.
+Projeto Android-first em Godot 4.7.2. Esta é uma base nova, sem reutilização de cenas, scripts ou sistemas do projeto anterior.
 
-## Etapa atual: fundação de movimentação
+## Etapa atual: protótipo de movimentação
 
-- Movimento em oito direções por teclado (WASD/setas).
-- Analógico virtual para tela sensível ao toque.
+- Android em orientação horizontal, com interface dimensionada para toque.
+- Movimento em oito direções por analógico virtual.
 - Aceleração e desaceleração configuráveis.
-- Normalização da diagonal.
-- Colisão física básica com os limites da arena.
-- Personagem de teste desenhado proceduralmente, sem dependência de arte final.
+- Diagonal normalizada.
+- Resposta visual procedural de passos, braços, tronco, cabeça e sombra.
+- Direção do personagem acompanha suavemente a mudança de movimento.
+- Colisões físicas com limites e obstáculos da arena.
+- Teclado WASD/setas mantido apenas como apoio para testes no editor.
 
 ## Executar
 
-Abra a pasta do projeto no Godot 4.7.2 e execute `scenes/main.tscn`.
+Abra a pasta no Godot 4.7.2 e execute `scenes/main.tscn`.
 
-## Controles
+## Exportação Android
 
-- WASD ou setas: mover.
-- Analógico no canto inferior esquerdo: mover por toque.
-- A velocidade, aceleração e atrito ficam no script `scripts/player_controller.gd`.
+O preset Android gera APK de depuração ARM64. O pacote usa identificador `com.realms.ofeternity` e orientação horizontal. A assinatura de distribuição será configurada separadamente para uma futura versão de publicação.
 
-## Próxima validação
+## Critérios para aprovar a movimentação
 
-Testar resposta direcional, aceleração, parada, diagonal, colisão e conforto do analógico em um aparelho Android antes de adicionar animações finais ou cenários.
+1. Controle responsivo sem atraso perceptível.
+2. Velocidade consistente em todas as oito direções.
+3. Parada gradual sem deslizar demais.
+4. Troca de direção sem saltos visuais.
+5. Colisão sem atravessar obstáculos.
+6. Analógico confortável em tela de celular.
+7. Desempenho estável no Moto G54.
