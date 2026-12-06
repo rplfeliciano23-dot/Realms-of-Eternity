@@ -1,5 +1,23 @@
+# Godot generated cache and editor state
 .godot/
+
+# Export and build output
 .export/
+build/
+dist/
+
+# Temporary files and logs
 *.tmp
+*.temp
 *.log
+*.bak
+*.swp
+
+# Operating system files
 .DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE-local state
+.vscode/
+.idea/
