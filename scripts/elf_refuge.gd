@@ -9,6 +9,10 @@ extends Node2D
 ## de Saída ao sul. Interação com a tecla E (Area2D).
 ## A trilha é a transição de saída: primeiro E mostra o botão de saída,
 ## um segundo E (ou o botão) volta para a cena principal (origem).
+## Marco 3: dois NPCs com rotina e diálogo contextual (scripts/npc.gd) —
+## Elowen, anciã do refúgio, e Lúthien, arqueira. Conversar (E) abre
+## o painel de diálogo; E avança as falas e Esc fecha. A rotina do NPC
+## pausa enquanto ele conversa e retoma depois.
 
 const MAP_SIZE := Vector2(1920, 1280)
 const WALL := 48.0
@@ -24,6 +28,17 @@ var desc_bg: ColorRect
 var exit_button: Button
 var current: Dictionary = {}
 var exit_armed := false
+
+var npcs: Array[NPC] = []
+var current_npc: NPC = null
+var talking_npc: NPC = null
+var dialogue_open := false
+var dialogue_lines: Array[String] = []
+var dialogue_index := 0
+var dialogue_bg: ColorRect
+var dialogue_name_label: Label
+var dialogue_label: Label
+var dialogue_hint_label: Label
 
 # Cada interativo: id, título, posição, descrição, lugar registado no save
 # e um feito opcional (só a Árvore Anciã dá um feito, e só uma vez).
@@ -60,17 +75,61 @@ const INTERACTABLES := [
 	},
 ]
 
+# NPCs do Refúgio Élfico (Marco 3). Os campos de diálogo usam {name} para
+# o nome do jogador e {talks} para o número da conversa atual.
+const NPC_DEFS := [
+	{
+		"id": "ancia_elowen", "name": "Elowen", "role": "Anciã do Refúgio",
+		"color": Color("#8a6ab0"), "home_race": "Elfo", "home_place": "Refúgio Élfico",
+		"legacy_place": "Árvore Anciã",
+		"pos": Vector2(1150, 560),
+		"waypoints": [Vector2(1150, 560), Vector2(1050, 680), Vector2(1250, 700)],
+		"context_place": "Clareira da Lua", "context_deed": "Conheceu a Árvore Anciã",
+		"context_deed_line": "A Árvore Anciã já falou de você, {name}. Ela guarda o nome de quem a escuta.",
+		"context_place_line": "A Clareira da Lua fica ao sudeste. À noite, a luz da lua conta histórias que o dia esconde.",
+		"context_default_line": "As árvores aqui têm mais memória do que qualquer livro. Pergunte, e escute.",
+		"first_greeting": "Bem-vindo, {name}. Sou Elowen, anciã deste refúgio. A floresta já sabia da sua chegada.",
+		"repeat_greeting": "{name}, de novo. Já é a {talks}ª vez que conversamos sob estas folhas.",
+		"foreign_line": "Um humano entre as árvores... A floresta estranha, mas não rejeita quem vem em paz.",
+		"local_line": "É bom ver um dos nossos caminhando entre as árvores. O refúgio é sua casa.",
+		"farewell": "Que a floresta guie seus passos, {name}.",
+	},
+	{
+		"id": "arqueira_luthien", "name": "Lúthien", "role": "Arqueira",
+		"color": Color("#5a8a6a"), "home_race": "Elfo", "home_place": "Refúgio Élfico",
+		"legacy_place": "Oficina de Arcos",
+		"pos": Vector2(1350, 620),
+		"waypoints": [Vector2(1350, 620), Vector2(1500, 700), Vector2(1250, 680)],
+		"context_place": "Clareira da Lua", "context_deed": "",
+		"context_deed_line": "",
+		"context_place_line": "Na Clareira da Lua treino o tiro ao entardecer. A luz muda tudo: o alvo, a flecha e quem atira.",
+		"context_default_line": "Um arco élfico não se faz, se escuta: a madeira diz como quer ser curvada.",
+		"first_greeting": "Olá, {name}! Sou Lúthien, arqueira do refúgio. Vi você chegar pela trilha — ninguém entra sem a floresta notar.",
+		"repeat_greeting": "{name}! Já é a {talks}ª vez que cruzamos arcos por aqui.",
+		"foreign_line": "Um humano com passo tão leve? Você aprendeu a andar na floresta, ou a floresta deixou você passar?",
+		"local_line": "Um dos nossos, com olhos de caçador. A oficina de arcos fica ao norte, se quiser ver um bom trabalho.",
+		"farewell": "Que suas flechas voem retas, {name}.",
+	},
+]
+
 func _ready() -> void:
 	_build_ground()
 	_build_forest_edge()
 	_build_trees()
 	_build_dwellings()
 	_build_player()
+	_build_npcs()
 	_build_interactables()
 	_build_hud()
 	_update_info()
 
 func _process(_delta: float) -> void:
+	if dialogue_open:
+		if Input.is_action_just_pressed("interact"):
+			advance_dialogue()
+		elif Input.is_action_just_pressed("ui_cancel"):
+			close_dialogue()
+		return
 	if Input.is_action_just_pressed("interact"):
 		try_interact()
 
@@ -192,6 +251,16 @@ func _build_player() -> void:
 	camera.limit_bottom = int(MAP_SIZE.y)
 	camera.position_smoothing_enabled = false
 
+func _build_npcs() -> void:
+	for data in NPC_DEFS:
+		var npc := NPC.new()
+		npc.name = "NPC_" + String(data["id"])
+		add_child(npc)
+		npc.setup(data)
+		npc.player_near.connect(_on_npc_near)
+		npc.player_left.connect(_on_npc_left)
+		npcs.append(npc)
+
 func _build_interactables() -> void:
 	for data in INTERACTABLES:
 		var area := Area2D.new()
@@ -233,7 +302,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "WASD ou setas para mover  •  E para interagir e conversar  •  Trilha sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
@@ -253,6 +322,21 @@ func _build_hud() -> void:
 	exit_button.visible = false
 	exit_button.pressed.connect(_return_to_main)
 	hud.add_child(exit_button)
+	# Painel de diálogo com NPCs (Marco 3).
+	dialogue_bg = ColorRect.new()
+	dialogue_bg.color = Color(0, 0, 0, 0.75)
+	dialogue_bg.position = Vector2(240, 470)
+	dialogue_bg.size = Vector2(800, 150)
+	dialogue_bg.visible = false
+	hud.add_child(dialogue_bg)
+	dialogue_name_label = _label(hud, "", Vector2(260, 482), 19, Color("#d7b36a"))
+	dialogue_name_label.visible = false
+	dialogue_label = _label(hud, "", Vector2(260, 514), 17, Color("#f2eee5"))
+	dialogue_label.size = Vector2(760, 64)
+	dialogue_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	dialogue_label.visible = false
+	dialogue_hint_label = _label(hud, "E para continuar  •  Esc para fechar", Vector2(260, 586), 14, Color("#d7b36a"))
+	dialogue_hint_label.visible = false
 
 func _update_info() -> void:
 	var character: Dictionary = GameState.active_character
@@ -273,17 +357,83 @@ func _on_body_entered(body: Node2D, data: Dictionary) -> void:
 	current = data
 	exit_armed = false
 	exit_button.visible = false
-	prompt_label.text = "Pressione E para interagir: " + String(data["title"])
-	prompt_label.visible = true
+	# Um NPC por perto tem prioridade no prompt: conversar antes de
+	# interagir com o lugar.
+	if current_npc == null:
+		prompt_label.text = "Pressione E para interagir: " + String(data["title"])
+		prompt_label.visible = true
 
 func _on_body_exited(body: Node2D, data: Dictionary) -> void:
 	if body != player:
 		return
 	if current.get("id", "") == data.get("id", ""):
 		current = {}
+		if current_npc == null:
+			prompt_label.visible = false
+
+func _on_npc_near(npc: NPC) -> void:
+	current_npc = npc
+	prompt_label.text = "Pressione E para conversar: %s (%s)" % [npc.npc_name, npc.role]
+	prompt_label.visible = true
+
+func _on_npc_left(npc: NPC) -> void:
+	if current_npc != npc:
+		return
+	current_npc = null
+	if current.is_empty():
 		prompt_label.visible = false
+	else:
+		prompt_label.text = "Pressione E para interagir: " + String(current["title"])
+
+func start_dialogue(npc: NPC) -> void:
+	# As falas são geradas com a memória atual (antes de registar
+	# esta conversa), para a primeira conversa mostrar a saudação
+	# de primeiro encontro.
+	dialogue_lines = npc.build_dialogue()
+	dialogue_index = 0
+	talking_npc = npc
+	npc.talking = true
+	dialogue_open = true
+	GameState.record_npc_talk(npc.npc_id)
+	prompt_label.visible = false
+	desc_label.visible = false
+	desc_bg.visible = false
+	exit_button.visible = false
+	dialogue_name_label.text = "%s — %s" % [npc.npc_name, npc.role]
+	dialogue_name_label.visible = true
+	dialogue_label.text = String(dialogue_lines[0]) if not dialogue_lines.is_empty() else ""
+	dialogue_label.visible = true
+	dialogue_bg.visible = true
+	dialogue_hint_label.visible = true
+
+func advance_dialogue() -> void:
+	dialogue_index += 1
+	if dialogue_index >= dialogue_lines.size():
+		close_dialogue()
+		return
+	dialogue_label.text = String(dialogue_lines[dialogue_index])
+
+func close_dialogue() -> void:
+	dialogue_open = false
+	dialogue_bg.visible = false
+	dialogue_name_label.visible = false
+	dialogue_label.visible = false
+	dialogue_hint_label.visible = false
+	if talking_npc != null:
+		talking_npc.talking = false
+		talking_npc = null
+	if current_npc != null:
+		prompt_label.text = "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role]
+		prompt_label.visible = true
+	elif not current.is_empty():
+		prompt_label.text = "Pressione E para interagir: " + String(current["title"])
+		prompt_label.visible = true
 
 func try_interact() -> bool:
+	# NPC por perto tem prioridade sobre o lugar.
+	if current_npc != null:
+		start_dialogue(current_npc)
+		return true
 	if current.is_empty():
 		return false
 	var place: String = current["place"]

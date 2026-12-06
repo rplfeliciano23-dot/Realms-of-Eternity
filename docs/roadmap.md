@@ -16,7 +16,7 @@
 - [x] Interação básica com objetos e portas.
 
 ## Marco 3: mundo vivo
-- [ ] NPCs com rotina, identidade, memória e diálogo contextual.
+- [x] NPCs com rotina, identidade, memória e diálogo contextual.
 - [ ] Registro de locais visitados e feitos relevantes.
 - [ ] Reações a legados de personagens falecidos.
 - [ ] Dia/noite, clima e eventos locais.

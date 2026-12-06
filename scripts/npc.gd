@@ -1,0 +1,197 @@
+class_name NPC
+extends CharacterBody2D
+## NPC reutilizável (Marco 3 — mundo vivo).
+## Identidade (id, nome, papel, raça de origem), rotina (anda devagar
+## entre waypoints e pausa em cada um; a rotina pausa enquanto o jogador
+## conversa com ele) e diálogo contextual, gerado a partir do GameState:
+## primeira conversa x repetição, raça do jogador, feito/local relevante
+## e legados de personagens falecidos. A memória da conversa (quantas
+## vezes o personagem ativo falou com este NPC) fica no GameState
+## (npc_memories) e persiste no world_state.json.
+## Criado por código nos mapas (ver human_city.gd / elf_refuge.gd):
+## o mapa cria o nó, chama setup(data) e conecta os sinais player_near /
+## player_left. O diálogo em si (painel de HUD) é do mapa.
+
+signal player_near(npc: NPC)
+signal player_left(npc: NPC)
+
+var npc_id: String = ""
+var npc_name: String = ""
+var role: String = ""
+var home_race: String = ""
+var home_place: String = ""
+var legacy_place: String = ""
+var context_place: String = ""
+var context_deed: String = ""
+var context_deed_line: String = ""
+var context_place_line: String = ""
+var context_default_line: String = ""
+var first_greeting: String = ""
+var repeat_greeting: String = ""
+var foreign_line: String = ""
+var local_line: String = ""
+var farewell: String = ""
+var waypoints: Array[Vector2] = []
+var pause_seconds := 2.5
+var speed := 40.0
+var talking := false
+
+var _wp_index := 0
+var _waiting := false
+var _pause_timer := 0.0
+
+func setup(data: Dictionary) -> void:
+	npc_id = String(data.get("id", ""))
+	npc_name = String(data.get("name", ""))
+	role = String(data.get("role", ""))
+	home_race = String(data.get("home_race", ""))
+	home_place = String(data.get("home_place", ""))
+	legacy_place = String(data.get("legacy_place", ""))
+	context_place = String(data.get("context_place", ""))
+	context_deed = String(data.get("context_deed", ""))
+	context_deed_line = String(data.get("context_deed_line", ""))
+	context_place_line = String(data.get("context_place_line", ""))
+	context_default_line = String(data.get("context_default_line", ""))
+	first_greeting = String(data.get("first_greeting", ""))
+	repeat_greeting = String(data.get("repeat_greeting", ""))
+	foreign_line = String(data.get("foreign_line", ""))
+	local_line = String(data.get("local_line", ""))
+	farewell = String(data.get("farewell", ""))
+	pause_seconds = float(data.get("pause_seconds", 2.5))
+	speed = float(data.get("speed", 40.0))
+	global_position = data.get("pos", Vector2.ZERO)
+	waypoints.clear()
+	for w in data.get("waypoints", []):
+		waypoints.append(w)
+	if waypoints.is_empty():
+		waypoints.append(global_position)
+	var body_color: Color = data.get("color", Color("#c96a4a"))
+	_build_visual(body_color)
+	_build_area()
+
+func _build_visual(body_color: Color) -> void:
+	var shape := CollisionShape2D.new()
+	var capsule := CapsuleShape2D.new()
+	capsule.radius = 14.0
+	capsule.height = 40.0
+	shape.shape = capsule
+	add_child(shape)
+	var body := ColorRect.new()
+	body.color = body_color
+	body.size = Vector2(32, 44)
+	body.position = Vector2(-16, -22)
+	add_child(body)
+	var head := ColorRect.new()
+	head.color = Color("#e8c98a")
+	head.size = Vector2(20, 14)
+	head.position = Vector2(-10, -20)
+	add_child(head)
+	var name_label := Label.new()
+	name_label.text = npc_name
+	name_label.position = Vector2(-48, -58)
+	name_label.size = Vector2(96, 20)
+	name_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	name_label.add_theme_font_size_override("font_size", 14)
+	name_label.add_theme_color_override("font_color", Color("#d7b36a"))
+	add_child(name_label)
+
+func _build_area() -> void:
+	var area := Area2D.new()
+	area.name = "InteractArea"
+	var shape := CollisionShape2D.new()
+	var circle := CircleShape2D.new()
+	circle.radius = 90.0
+	shape.shape = circle
+	area.add_child(shape)
+	add_child(area)
+	area.body_entered.connect(_on_body_entered)
+	area.body_exited.connect(_on_body_exited)
+
+func _on_body_entered(body: Node2D) -> void:
+	if body.name == "Player":
+		player_near.emit(self)
+
+func _on_body_exited(body: Node2D) -> void:
+	if body.name == "Player":
+		player_left.emit(self)
+
+func _physics_process(delta: float) -> void:
+	if talking:
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+	if waypoints.is_empty():
+		velocity = Vector2.ZERO
+		move_and_slide()
+		return
+	if _waiting:
+		_pause_timer -= delta
+		velocity = Vector2.ZERO
+		move_and_slide()
+		if _pause_timer <= 0.0:
+			_waiting = false
+			_wp_index = (_wp_index + 1) % waypoints.size()
+		return
+	var target: Vector2 = waypoints[_wp_index]
+	var to: Vector2 = target - global_position
+	if to.length() < 6.0:
+		_waiting = true
+		_pause_timer = pause_seconds
+		velocity = Vector2.ZERO
+	else:
+		velocity = to.normalized() * speed
+	move_and_slide()
+
+# ---------------------------------------------------------------- diálogo
+
+func talk_count() -> int:
+	return GameState.get_npc_talks(npc_id)
+
+func build_dialogue() -> Array[String]:
+	var lines: Array[String] = []
+	var ch: Dictionary = GameState.active_character
+	var player_name: String = String(ch.get("name", "viajante"))
+	var race: String = String(ch.get("race", ""))
+	var talks := talk_count()
+	# 1. Saudação: primeira conversa x repetição (o contador é o número
+	# de conversas anteriores; a conversa atual ainda não foi registada).
+	if talks == 0:
+		lines.append(first_greeting.replace("{name}", player_name))
+	else:
+		lines.append(repeat_greeting.replace("{name}", player_name).replace("{talks}", str(talks + 1)))
+	# 2. Reação à raça do jogador.
+	if race == "":
+		lines.append("Viajar sem nome é o mesmo que viajar sem rumo, viajante.")
+	elif race == home_race:
+		lines.append(local_line.replace("{name}", player_name))
+	else:
+		lines.append(foreign_line.replace("{name}", player_name))
+	# 3. Contexto: feito ou local relevante que o jogador já conhece.
+	var deeds: Array = ch.get("deeds", [])
+	var visited: Array = ch.get("visited_places", [])
+	if context_deed != "" and deeds.has(context_deed):
+		lines.append(context_deed_line.replace("{name}", player_name))
+	elif context_place != "" and visited.has(context_place):
+		lines.append(context_place_line.replace("{name}", player_name))
+	else:
+		lines.append(context_default_line.replace("{name}", player_name))
+	# 4. Legado: o NPC menciona um personagem falecido que passou pelo
+	# lugar dele (o mais recente primeiro). Sem legados, a linha não existe.
+	var legacy_line := _legacy_line()
+	if legacy_line != "":
+		lines.append(legacy_line)
+	# 5. Despedida.
+	lines.append(farewell.replace("{name}", player_name))
+	return lines
+
+func _legacy_line() -> String:
+	for i in range(GameState.legacies.size() - 1, -1, -1):
+		var old: Dictionary = GameState.legacies[i]
+		var visited: Array = old.get("visited_places", [])
+		if visited.has(legacy_place) or visited.has(home_place):
+			return "Dizem que %s, %s, passou por aqui antes. Que a história de %s não se perca." % [
+				old.get("name", "Alguém"),
+				old.get("race", "viajante"),
+				old.get("name", "Alguém"),
+			]
+	return ""
