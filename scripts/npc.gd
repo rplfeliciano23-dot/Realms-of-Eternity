@@ -133,7 +133,7 @@ func _build_area() -> void:
 	area.name = "InteractArea"
 	var shape := CollisionShape2D.new()
 	var circle := CircleShape2D.new()
-	circle.radius = 90.0
+	circle.radius = 72.0
 	shape.shape = circle
 	area.add_child(shape)
 	add_child(area)
