@@ -19,7 +19,7 @@ extends Area2D
 signal player_near(node: GatherNode)
 signal player_left(node: GatherNode)
 
-const RADIUS := 90.0
+const RADIUS := 72.0
 
 var node_id: String = ""
 var material_id: String = ""
