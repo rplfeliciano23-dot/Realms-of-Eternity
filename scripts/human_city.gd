@@ -404,7 +404,7 @@ func _build_nodes() -> void:
 		node.player_near.connect(_on_node_near)
 		node.player_left.connect(_on_node_left)
 
-func _add_touch_button(parent: Control, caption: String, action_name: String, pos: Vector2, button_size: Vector2, hold: bool = true) -> void:
+func _add_touch_button(parent: Node, caption: String, action_name: String, pos: Vector2, button_size: Vector2, hold: bool = true) -> void:
 	var touch_button := Button.new()
 	touch_button.text = caption
 	touch_button.position = pos
