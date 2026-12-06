@@ -251,15 +251,17 @@ func _add_tiled_art(asset_name: String, world_pos: Vector2, area_size: Vector2, 
 	if art == null:
 		_rect(self, world_pos, area_size, Color("#5d6b4f"))
 		return
-	var tile := Sprite2D.new()
+	# TextureRect.STRETCH_TILE repete a textura por toda a área; Sprite2D.region
+	# não cria uma superfície repetida maior que o PNG de origem.
+	var tile := TextureRect.new()
 	tile.name = "Terrain_" + asset_name.get_basename()
 	tile.texture = art
-	tile.centered = false
 	tile.position = world_pos
-	tile.region_enabled = true
-	tile.region_rect = Rect2(Vector2.ZERO, area_size)
-	tile.texture_repeat = CanvasItem.TEXTURE_REPEAT_ENABLED
+	tile.size = area_size
+	tile.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tile.stretch_mode = TextureRect.STRETCH_TILE
 	tile.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+	tile.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	tile.z_index = layer
 	add_child(tile)
 
