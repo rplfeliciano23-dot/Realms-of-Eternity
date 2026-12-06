@@ -36,8 +36,11 @@ var local_line: String = ""
 var farewell: String = ""
 var waypoints: Array[Vector2] = []
 var pause_seconds := 2.5
-var speed := 40.0
+var speed := 54.0
 var talking := false
+var _visual_root: Node2D = null
+var _character_sprite: Sprite2D = null
+var _animation_clock := 0.0
 # Modo noturno (Marco 3 — dia/noite): à noite o NPC volta para junto
 # do seu ponto inicial (waypoints[0]) e fica por lá, em vez de vaguear.
 # O mapa põe night_mode a cada fotograma (ver WorldAmbient.tick).
@@ -89,28 +92,33 @@ func _build_visual(body_color: Color) -> void:
 	capsule.height = 40.0
 	shape.shape = capsule
 	add_child(shape)
+
+	_visual_root = Node2D.new()
+	_visual_root.name = "AnimatedVisual"
+	add_child(_visual_root)
 	var asset := "marta.png" if npc_id == "mercadora_marta" else ("borin.png" if npc_id == "ferreiro_borin" else "")
 	var art: Texture2D = ArtPack.texture(asset) if asset != "" else null
 	if art != null:
-		var sprite := Sprite2D.new()
-		sprite.name = "CharacterArt"
-		sprite.texture = art
-		sprite.centered = false
-		sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
-		sprite.scale = Vector2.ONE * 0.07
-		sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
-		add_child(sprite)
+		_character_sprite = Sprite2D.new()
+		_character_sprite.name = "CharacterArt"
+		_character_sprite.texture = art
+		_character_sprite.centered = false
+		_character_sprite.offset = Vector2(-art.get_width() * 0.5, -art.get_height())
+		_character_sprite.scale = Vector2.ONE * 0.07
+		_character_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR
+		_visual_root.add_child(_character_sprite)
 	else:
 		var body := ColorRect.new()
 		body.color = body_color
 		body.size = Vector2(32, 44)
-		body.position = Vector2(-16, -22)
-		add_child(body)
+		body.position = Vector2(-16, -44)
+		_visual_root.add_child(body)
 		var head := ColorRect.new()
 		head.color = Color("#e8c98a")
 		head.size = Vector2(20, 14)
-		head.position = Vector2(-10, -20)
-		add_child(head)
+		head.position = Vector2(-10, -40)
+		_visual_root.add_child(head)
+
 	var name_label := Label.new()
 	name_label.text = npc_name
 	name_label.position = Vector2(-48, -58)
@@ -141,41 +149,44 @@ func _on_body_exited(body: Node2D) -> void:
 		player_left.emit(self)
 
 func _physics_process(delta: float) -> void:
-	if talking:
-		velocity = Vector2.ZERO
+	var desired_velocity := Vector2.ZERO
+	if talking or waypoints.is_empty():
+		velocity = velocity.move_toward(Vector2.ZERO, 260.0 * delta)
 		move_and_slide()
 		return
-	if waypoints.is_empty():
-		velocity = Vector2.ZERO
-		move_and_slide()
-		return
-	# À noite o NPC regressa devagar ao ponto inicial e fica por lá.
 	if night_mode:
 		var home: Vector2 = waypoints[0]
 		var to_home: Vector2 = home - global_position
-		if to_home.length() < 6.0:
-			velocity = Vector2.ZERO
-		else:
-			velocity = to_home.normalized() * speed * 0.5
-		move_and_slide()
-		return
-	if _waiting:
+		if to_home.length() >= 6.0:
+			desired_velocity = to_home.normalized() * speed * 0.5
+	elif _waiting:
 		_pause_timer -= delta
-		velocity = Vector2.ZERO
-		move_and_slide()
 		if _pause_timer <= 0.0:
 			_waiting = false
 			_wp_index = (_wp_index + 1) % waypoints.size()
-		return
-	var target: Vector2 = waypoints[_wp_index]
-	var to: Vector2 = target - global_position
-	if to.length() < 6.0:
-		_waiting = true
-		_pause_timer = pause_seconds
-		velocity = Vector2.ZERO
 	else:
-		velocity = to.normalized() * speed
+		var target: Vector2 = waypoints[_wp_index]
+		var to_target: Vector2 = target - global_position
+		if to_target.length() < 6.0:
+			_waiting = true
+			_pause_timer = pause_seconds
+		else:
+			desired_velocity = to_target.normalized() * speed
+	velocity = velocity.move_toward(desired_velocity, 240.0 * delta)
 	move_and_slide()
+	if _character_sprite != null and absf(velocity.x) > 4.0:
+		_character_sprite.flip_h = velocity.x < 0.0
+
+func _process(delta: float) -> void:
+	if _visual_root == null:
+		return
+	if velocity.length() > 5.0:
+		_animation_clock += delta * 9.0
+		_visual_root.position.y = -absf(sin(_animation_clock)) * 1.5
+		_visual_root.rotation = clampf(velocity.x / maxf(speed, 1.0), -1.0, 1.0) * 0.025
+	else:
+		_visual_root.position.y = move_toward(_visual_root.position.y, 0.0, delta * 8.0)
+		_visual_root.rotation = move_toward(_visual_root.rotation, 0.0, delta * 0.25)
 
 # ---------------------------------------------------------------- diálogo
 
