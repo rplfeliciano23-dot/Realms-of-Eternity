@@ -50,6 +50,19 @@ func _add_key_action(action_name: String, keys: Array) -> void:
 func set_touch_direction(value: Vector2) -> void:
 	touch_direction = value.limit_length(1.0)
 
+func face_toward(world_position: Vector2) -> void:
+	var horizontal := world_position.x - global_position.x
+	if character_sprite != null and absf(horizontal) > 3.0:
+		character_sprite.flip_h = horizontal < 0.0
+
+func play_action(action_name: String) -> void:
+	if visual_root == null:
+		return
+	var squash := Vector2(0.94, 1.07) if action_name == "gather" else Vector2(1.04, 0.96)
+	var tween := create_tween()
+	tween.tween_property(visual_root, "scale", squash, 0.07).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_property(visual_root, "scale", Vector2.ONE, 0.13).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+
 func _build_visual() -> void:
 	shadow = Polygon2D.new()
 	var points := PackedVector2Array()
