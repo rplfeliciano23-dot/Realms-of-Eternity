@@ -79,4 +79,5 @@ func _build_mobile_controls() -> void:
 	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	speed_label.add_theme_color_override("font_color", Color("#f0dfb5"))
 	layer.add_child(speed_label)
+	player.set_speed_readout(speed_label)
 	player.set_meta("speed_readout", speed_label)
