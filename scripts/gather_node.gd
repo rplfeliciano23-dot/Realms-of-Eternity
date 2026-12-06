@@ -132,3 +132,10 @@ func _build_visual() -> void:
 		_visual.add_child(sprite)
 	else:
 		_rect(_visual, Vector2(-18, -18), Vector2(36, 36), Materials.color_of(material_id))
+	_title_label = Label.new()
+	_title_label.name = "ResourceTitle"
+	_title_label.text = title
+	_title_label.position = Vector2(-56, 8)
+	_title_label.add_theme_font_size_override("font_size", 13)
+	_title_label.add_theme_color_override("font_color", Color("#f2eee5"))
+	_visual.add_child(_title_label)
