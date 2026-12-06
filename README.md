@@ -24,6 +24,9 @@ Os dois mapas têm NPCs com identidade, rotina e diálogo (scripts/npc.gd). Na C
 ## Marco 3: diário — registo visível da jornada
 O diário (scripts/journal.gd) lê apenas o que já existe no save local e mostra: personagem ativo, locais visitados, feitos, conversas com NPCs (só do personagem ativo, com o nome de cada NPC), linha do tempo dos acontecimentos e legados dos personagens falecidos — com estados vazios claros quando ainda não há nada. Abre pelo botão "Ver registro da jornada" na tela de origem, pelo botão "Diário (J)" no HUD dos dois mapas ou pela tecla J; fechar (botão, Esc ou J) volta ao mesmo sítio, sem mexer na posição do jogador. Não muda o formato do save.
 
+## Marco 3: dia/noite, clima e eventos locais
+O mundo tem relógio e clima próprios (scripts/world_clock.gd, scripts/world_ambient.gd): 1 segundo real vale 1 minuto de jogo, um dia dura 24 minutos reais, e o HUD dos dois mapas mostra "Dia N — HH:MM • Clima". O tom do céu muda com a hora (noite azul-escura das 21:00 às 05:00, com estrelas, lua no Refúgio e janelas acesas; amanhecer quente, meio-dia limpo, entardecer roxo) e fica por baixo do HUD, sem esconder texto, diálogo ou diário. O clima é limpo, nublado, chuva (riscas a cair) ou neblina (véu translúcido), com sorteio a cada 2 a 4 horas de jogo. Há três eventos locais, registados na linha do tempo do diário: feira da manhã no Mercado (todos os dias às 08:00, com linha própria da Marta), noite de lua na Clareira da Lua (ao cruzar as 21:00 no Refúgio) e início da chuva. Os NPCs ganham linhas de noite e de chuva no diálogo e, à noite, voltam para junto do ponto inicial em vez de vaguear. Dia, hora e clima são guardados no save local (versão 1, sem mudar o formato); saves antigos carregam com dia 1, 08:00 e limpo, sem perder personagem, legados ou memórias. Não há passagem de tempo entre sessões.
+
 ## Marco 2: Refúgio Élfico jogável
 O mapa do Refúgio Élfico (scenes/elf_refuge.tscn, 1920x1280) já pode ser explorado por personagens elfos a partir da tela de origem, pelo botão "Entrar no Refúgio Élfico". Controles: WASD ou setas para mover, E para interagir. Interagíveis: Árvore Anciã (regista o feito "Conheceu a Árvore Anciã"), Biblioteca das Folhas, Oficina de Arcos, Clareira da Lua e Trilha de Saída — as visitas e o feito são registados no save local. A trilha sul (dois toques em E, ou o botão na tela) volta à cena principal. O mapa tem identidade própria de floresta: chão verde, clareiras, trilhas de terra, árvores densas e moradias integradas às árvores.
 
@@ -33,13 +36,15 @@ O mapa do Refúgio Élfico (scenes/elf_refuge.tscn, 1920x1280) já pode ser expl
 3. Execute a cena principal.
 
 ## Persistência
-O estado do mundo é salvo em user://world_state.json. O arquivo guarda personagem ativo, personagens falecidos, eventos e a memória dos NPCs (npc_memories). Não apague esse arquivo se quiser preservar os legados locais.
+O estado do mundo é salvo em user://world_state.json. O arquivo guarda personagem ativo, personagens falecidos, eventos e a memória dos NPCs (npc_memories), além do dia, da hora e do clima actuais. Não apague esse arquivo se quiser preservar os legados locais.
 
 ## Estrutura
-- scripts/autoload/game_state.gd: estado persistente, raças, eventos, memória de NPCs e morte permanente.
+- scripts/autoload/game_state.gd: estado persistente, raças, eventos, memória de NPCs, morte permanente, relógio e clima.
+- scripts/world_clock.gd: ritmo do relógio, noite, tons do céu e transições de clima.
+- scripts/world_ambient.gd: visuais de dia/noite e clima nos mapas (tom, estrelas, lua, chuva, neblina, janelas acesas).
 - scripts/game.gd: fluxo inicial de criação e entrada na origem.
 - scenes/main.tscn: cena principal.
 - docs/: visão de design, arquitetura e roadmap.
 
 ## Estado
-Fundação validada no Godot 4.7.2, mapas jogáveis (Cidade Humana e Refúgio Élfico) prontos e testados, NPCs com rotina, memória e diálogo contextual prontos e testados, e diário com o registo visível da jornada pronto e testado. A interface é estrutural e provisória; arte, animações e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.
+Fundação validada no Godot 4.7.2, mapas jogáveis (Cidade Humana e Refúgio Élfico) prontos e testados, NPCs com rotina, memória e diálogo contextual prontos e testados, diário com o registo visível da jornada pronto e testado, e dia/noite, clima e eventos locais prontos e testados. A interface é estrutural e provisória; arte, animações e sistemas completos serão desenvolvidos por etapas e validados no Godot antes de serem considerados concluídos.

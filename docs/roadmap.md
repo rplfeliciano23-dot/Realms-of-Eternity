@@ -19,7 +19,7 @@
 - [x] NPCs com rotina, identidade, memória e diálogo contextual.
 - [x] Registro de locais visitados e feitos relevantes.
 - [ ] Reações a legados de personagens falecidos.
-- [ ] Dia/noite, clima e eventos locais.
+- [x] Dia/noite, clima e eventos locais.
 
 ## Marco 4: sobrevivência e criação
 - [ ] Coleta de materiais e inventário.

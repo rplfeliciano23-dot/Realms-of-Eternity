@@ -54,6 +54,8 @@ var dialogue_hint_label: Label
 var journal: Control = null
 var journal_open := false
 var hud: CanvasLayer = null
+var clock_label: Label = null
+var ambient: WorldAmbient = null
 
 # Cada interativo: id, título, posição, descrição, lugar registado no save
 # e um feito opcional (só a Árvore Anciã dá um feito, e só uma vez).
@@ -103,6 +105,8 @@ const NPC_DEFS := [
 		"context_deed_line": "A Árvore Anciã já falou de você, {name}. Ela guarda o nome de quem a escuta.",
 		"context_place_line": "A Clareira da Lua fica ao sudeste. À noite, a luz da lua conta histórias que o dia esconde.",
 		"context_default_line": "As árvores aqui têm mais memória do que qualquer livro. Pergunte, e escute.",
+		"night_line": "A noite chegou, {name}. A lua está sobre a Clareira, e as histórias que o dia esconde saem para ouvir.",
+		"rain_line": "A chuva canta nas folhas, {name}. A floresta bebe devagar — escute, que ela está a contar alguma coisa.",
 		"first_greeting": "Bem-vindo, {name}. Sou Elowen, anciã deste refúgio. A floresta já sabia da sua chegada.",
 		"repeat_greeting": "{name}, de novo. Já é a {talks}ª vez que conversamos sob estas folhas.",
 		"foreign_line": "Um humano entre as árvores... A floresta estranha, mas não rejeita quem vem em paz.",
@@ -119,6 +123,8 @@ const NPC_DEFS := [
 		"context_deed_line": "",
 		"context_place_line": "Na Clareira da Lua treino o tiro ao entardecer. A luz muda tudo: o alvo, a flecha e quem atira.",
 		"context_default_line": "Um arco élfico não se faz, se escuta: a madeira diz como quer ser curvada.",
+		"night_line": "À noite o arco descansa, {name}. Até a lua precisa de mira certa — e a Clareira é o melhor lugar para a ver.",
+		"rain_line": "Chuva, {name}... A corda do arco fica pesada e a mira traiçoeira. Hoje treino debaixo das copas, não ao ar livre.",
 		"first_greeting": "Olá, {name}! Sou Lúthien, arqueira do refúgio. Vi você chegar pela trilha — ninguém entra sem a floresta notar.",
 		"repeat_greeting": "{name}! Já é a {talks}ª vez que cruzamos arcos por aqui.",
 		"foreign_line": "Um humano com passo tão leve? Você aprendeu a andar na floresta, ou a floresta deixou você passar?",
@@ -136,6 +142,7 @@ func _ready() -> void:
 	_build_npcs()
 	_build_interactables()
 	_build_hud()
+	_build_ambient()
 	_update_info()
 
 func _process(_delta: float) -> void:
@@ -152,6 +159,10 @@ func _process(_delta: float) -> void:
 		elif Input.is_action_just_pressed("ui_cancel"):
 			close_dialogue()
 		return
+	# O relógio só avança aqui, com o jogo a correr: pausa com o
+	# diário ou o diálogo aberto (ver WorldAmbient.tick).
+	ambient.tick(_delta)
+	_check_local_events()
 	_refresh_prompt()
 	if Input.is_action_just_pressed("switch_target"):
 		_switch_target()
@@ -317,6 +328,7 @@ func _build_hud() -> void:
 	top_bar.offset_bottom = 56
 	hud.add_child(top_bar)
 	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
+	clock_label = _label(top_bar, "", Vector2(700, 15), 16, Color("#d7b36a"))
 	var journal_button := Button.new()
 	journal_button.text = "Diário (J)"
 	journal_button.position = Vector2(1040, 8)
@@ -369,6 +381,34 @@ func _build_hud() -> void:
 	dialogue_label.visible = false
 	dialogue_hint_label = _label(hud, "E para continuar  •  Esc para fechar", Vector2(260, 586), 14, Color("#d7b36a"))
 	dialogue_hint_label.visible = false
+
+func _build_ambient() -> void:
+	# O ambiente fica por cima do mundo e por baixo do HUD (o HUD é um
+	# CanvasLayer). Lua visível à noite (Clareira da Lua) e janelas
+	# acesas nas moradias, na biblioteca e na oficina.
+	ambient = WorldAmbient.new()
+	ambient.name = "WorldAmbient"
+	add_child(ambient)
+	ambient.setup(camera, hud, clock_label,
+		[Vector2(350, 930), Vector2(770, 930), Vector2(350, 300), Vector2(1370, 300)],
+		true, npcs)
+
+# ---------------------------------------------------------------- eventos locais
+
+# Acontecimentos locais do Refúgio Élfico (Marco 3): disparam uma vez
+# por travessia, usando a hora e o clima anteriores ao fotograma
+# (ambient.prev_hour / prev_weather). Se o relógio ou o clima mudarem
+# por API (set_time / set_weather / advance_clock), a verificação tem
+# de correr antes do próximo tick, senão a travessia passa despercebida.
+func _check_local_events() -> void:
+	# Noite de lua: cruzar as 21:00 dispara uma vez por noite.
+	if ambient.prev_hour >= 0.0 and ambient.prev_hour < 21.0 and GameState.hour() >= 21.0:
+		GameState.record_local_event("noite_lua", "A lua cheia ilumina a Clareira da Lua.")
+		ambient.show_banner("A noite caiu — a lua brilha na Clareira da Lua!")
+	# Chuva a começar: uma vez por mudança de clima.
+	if ambient.prev_weather != "" and ambient.prev_weather != WorldClock.WEATHER_RAIN and GameState.world_weather == WorldClock.WEATHER_RAIN:
+		GameState.record_local_event("chuva_comecou", "Começou a chover no Refúgio Élfico.")
+		ambient.show_banner("Começou a chover!")
 
 func _update_info() -> void:
 	var character: Dictionary = GameState.active_character

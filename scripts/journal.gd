@@ -1,9 +1,10 @@
 extends Control
 ## Diário — registo visível da jornada (Marco 3).
 ## Lê apenas do GameState; não altera o save nem cria campos novos.
-## Secções: personagem ativo, locais visitados, feitos, conversas com
-## NPCs (só do personagem ativo), linha do tempo (world_events, da
-## mais recente para a mais antiga) e legados de personagens falecidos.
+## Secções: mundo (dia, hora e clima actuais), personagem ativo, locais
+## visitados, feitos, conversas com NPCs (só do personagem ativo),
+## linha do tempo (world_events, da mais recente para a mais antiga)
+## e legados de personagens falecidos.
 ## Os nomes dos NPCs vêm do registo local id -> [nome, papel]; os ids
 ## são os mesmos de scripts/npc.gd e das consts NPC_DEFS dos mapas.
 ## Uso: o chamador cria o painel (load("res://scripts/journal.gd")),
@@ -114,6 +115,12 @@ func _section(parent: VBoxContainer, title: String, lines: Array[String], empty_
 
 func _build_sections(content: VBoxContainer) -> void:
 	var ch: Dictionary = GameState.active_character
+	# 0. Mundo: dia, hora e clima actuais (o mesmo relógio dos mapas).
+	var world_lines: Array[String] = [
+		"%s  •  Clima: %s" % [GameState.clock_label(), GameState.weather_label()],
+		"É noite." if GameState.is_night() else "É dia.",
+	]
+	_section(content, "MUNDO — DIA E CLIMA", world_lines, "")
 	# 1. Personagem ativo.
 	if ch.is_empty():
 		content.add_child(_label("PERSONAGEM ATIVO", 22, GOLD))
@@ -229,6 +236,15 @@ func _format_event(ev: Dictionary) -> String:
 				_npc_display(String(d.get("npc", ""))),
 				"%dª vez" % talks,
 			]
+		"evento_local":
+			text = "%s — Dia %d, %s." % [
+				String(d.get("texto", "Acontecimento local")),
+				int(d.get("dia", 1)),
+				String(d.get("hora", "")),
+			]
+			# Os eventos locais já trazem o dia e a hora do jogo; não
+			# precisam da data real do sistema.
+			return text
 		_:
 			text = "Acontecimento: %s." % kind
 	if at != "":

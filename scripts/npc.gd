@@ -26,6 +26,9 @@ var context_deed: String = ""
 var context_deed_line: String = ""
 var context_place_line: String = ""
 var context_default_line: String = ""
+var night_line: String = ""
+var rain_line: String = ""
+var fair_line: String = ""
 var first_greeting: String = ""
 var repeat_greeting: String = ""
 var foreign_line: String = ""
@@ -35,6 +38,13 @@ var waypoints: Array[Vector2] = []
 var pause_seconds := 2.5
 var speed := 40.0
 var talking := false
+# Modo noturno (Marco 3 — dia/noite): à noite o NPC volta para junto
+# do seu ponto inicial (waypoints[0]) e fica por lá, em vez de vaguear.
+# O mapa põe night_mode a cada fotograma (ver WorldAmbient.tick).
+var night_mode := false
+# Feira da manhã ativa (só a Marta, na Cidade Humana, das 08:00 às
+# 12:00). O mapa põe fair_active a cada fotograma.
+var fair_active := false
 
 var _wp_index := 0
 var _waiting := false
@@ -52,6 +62,9 @@ func setup(data: Dictionary) -> void:
 	context_deed_line = String(data.get("context_deed_line", ""))
 	context_place_line = String(data.get("context_place_line", ""))
 	context_default_line = String(data.get("context_default_line", ""))
+	night_line = String(data.get("night_line", ""))
+	rain_line = String(data.get("rain_line", ""))
+	fair_line = String(data.get("fair_line", ""))
 	first_greeting = String(data.get("first_greeting", ""))
 	repeat_greeting = String(data.get("repeat_greeting", ""))
 	foreign_line = String(data.get("foreign_line", ""))
@@ -124,6 +137,16 @@ func _physics_process(delta: float) -> void:
 		velocity = Vector2.ZERO
 		move_and_slide()
 		return
+	# À noite o NPC regressa devagar ao ponto inicial e fica por lá.
+	if night_mode:
+		var home: Vector2 = waypoints[0]
+		var to_home: Vector2 = home - global_position
+		if to_home.length() < 6.0:
+			velocity = Vector2.ZERO
+		else:
+			velocity = to_home.normalized() * speed * 0.5
+		move_and_slide()
+		return
 	if _waiting:
 		_pause_timer -= delta
 		velocity = Vector2.ZERO
@@ -175,6 +198,14 @@ func build_dialogue() -> Array[String]:
 		lines.append(context_place_line.replace("{name}", player_name))
 	else:
 		lines.append(context_default_line.replace("{name}", player_name))
+	# 3.5 Tempo e clima: feira da manhã, noite ou chuva (a noite tem
+	# prioridade sobre a chuva). Só uma destas linhas entra no diálogo.
+	if fair_active and fair_line != "":
+		lines.append(fair_line.replace("{name}", player_name))
+	elif GameState.is_night() and night_line != "":
+		lines.append(night_line.replace("{name}", player_name))
+	elif GameState.world_weather == WorldClock.WEATHER_RAIN and rain_line != "":
+		lines.append(rain_line.replace("{name}", player_name))
 	# 4. Legado: o NPC menciona um personagem falecido que passou pelo
 	# lugar dele (o mais recente primeiro). Sem legados, a linha não existe.
 	var legacy_line := _legacy_line()

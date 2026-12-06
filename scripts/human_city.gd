@@ -51,6 +51,8 @@ var dialogue_hint_label: Label
 var journal: Control = null
 var journal_open := false
 var hud: CanvasLayer = null
+var clock_label: Label = null
+var ambient: WorldAmbient = null
 
 # Cada interativo: id, título, posição, descrição, lugar registado no save
 # e um feito opcional (só a oficina dá um feito, e só uma vez).
@@ -94,6 +96,9 @@ const NPC_DEFS := [
 		"context_deed_line": "Ah, você já falou com o Borin! O ferreiro gostou de você, dá para ver. Ele não elogia qualquer um.",
 		"context_place_line": "Se passar pela oficina, diga ao Borin que o pão de hoje saiu do forno há pouco.",
 		"context_default_line": "Pão fresco, frutas da estação e tecidos das rotas comerciais. Quer ver o que chegou hoje?",
+		"fair_line": "Hoje é dia de feira, {name}! As barracas estão cheias desde as oito — o melhor pão da cidade sai nestas manhãs.",
+		"night_line": "A esta hora o mercado já dorme, {name}. Só as lanternas ficam acordadas — e eu, a contar as moedas do dia.",
+		"rain_line": "Chuva no mercado, {name}... O pão fica húmido, mas as conversas ficam mais longas. Quer se abrigar aqui?",
 		"first_greeting": "Olá, {name}! Sou Marta, mercadora deste mercado. Primeira vez por aqui, não é?",
 		"repeat_greeting": "Ora, {name}! Já é a {talks}ª vez que paramos para conversar. O mercado fica melhor com visitas.",
 		"foreign_line": "Uma elfa no meu mercado! Suas moedas brilham como as folhas da floresta, mas valem o mesmo aqui.",
@@ -112,6 +117,8 @@ const NPC_DEFS := [
 		"context_deed_line": "",
 		"context_place_line": "Já passou pelo mercado hoje? A Marta tem pão fresco, e o dia fica mais leve com o estômago cheio.",
 		"context_default_line": "A forja não para. Martelo, metal e paciência: é assim que nascem as ferramentas da cidade.",
+		"night_line": "A noite cai e a forja descansa, {name}. O metal arrefece, o martelo cala-se. Volte de dia, que o fogo estará aceso.",
+		"rain_line": "Chuva lá fora, {name}, e aqui dentro o vapor da forja. O ferro não gosta de água fria — nem eu.",
 		"first_greeting": "Hm, {name}. Sou Borin, ferreiro desta oficina. Não me interrompa sem motivo... ou traga um bom motivo.",
 		"repeat_greeting": "De volta, {name}? Já conversamos {talks} vezes. A forja lembra de quem volta.",
 		"foreign_line": "Um elfo na minha forja... seus arcos são leves demais para o meu gosto, mas respeito quem trabalha a madeira.",
@@ -128,6 +135,7 @@ func _ready() -> void:
 	_build_npcs()
 	_build_interactables()
 	_build_hud()
+	_build_ambient()
 	_update_info()
 
 func _process(_delta: float) -> void:
@@ -144,6 +152,10 @@ func _process(_delta: float) -> void:
 		elif Input.is_action_just_pressed("ui_cancel"):
 			close_dialogue()
 		return
+	# O relógio só avança aqui, com o jogo a correr: pausa com o
+	# diário ou o diálogo aberto (ver WorldAmbient.tick).
+	ambient.tick(_delta)
+	_check_local_events()
 	_refresh_prompt()
 	if Input.is_action_just_pressed("switch_target"):
 		_switch_target()
@@ -284,6 +296,7 @@ func _build_hud() -> void:
 	top_bar.offset_bottom = 56
 	hud.add_child(top_bar)
 	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
+	clock_label = _label(top_bar, "", Vector2(700, 15), 16, Color("#d7b36a"))
 	var journal_button := Button.new()
 	journal_button.text = "Diário (J)"
 	journal_button.position = Vector2(1040, 8)
@@ -336,6 +349,39 @@ func _build_hud() -> void:
 	dialogue_label.visible = false
 	dialogue_hint_label = _label(hud, "E para continuar  •  Esc para fechar", Vector2(260, 586), 14, Color("#d7b36a"))
 	dialogue_hint_label.visible = false
+
+func _build_ambient() -> void:
+	# O ambiente fica por cima do mundo e por baixo do HUD (o HUD é um
+	# CanvasLayer). Janelas acesas nas casas; sem lua na cidade (a lua
+	# brilha na Clareira, no Refúgio).
+	ambient = WorldAmbient.new()
+	ambient.name = "WorldAmbient"
+	add_child(ambient)
+	ambient.setup(camera, hud, clock_label,
+		[Vector2(350, 930), Vector2(430, 960), Vector2(770, 930), Vector2(1430, 930)],
+		false, npcs)
+
+# ---------------------------------------------------------------- eventos locais
+
+# Acontecimentos locais da Cidade Humana (Marco 3): disparam uma vez
+# por travessia, usando a hora e o clima anteriores ao fotograma
+# (ambient.prev_hour / prev_weather). Se o relógio ou o clima mudarem
+# por API (set_time / set_weather / advance_clock), a verificação tem
+# de correr antes do próximo tick, senão a travessia passa despercebida.
+func _check_local_events() -> void:
+	# Feira da manhã: cruzar as 08:00 dispara uma vez por dia.
+	if ambient.prev_hour >= 0.0 and ambient.prev_hour < 8.0 and GameState.hour() >= 8.0:
+		GameState.record_local_event("feira_manha", "Feira da manhã no Mercado da Cidade Humana.")
+		ambient.show_banner("A feira da manhã começou no Mercado!")
+	# Chuva a começar: uma vez por mudança de clima.
+	if ambient.prev_weather != "" and ambient.prev_weather != WorldClock.WEATHER_RAIN and GameState.world_weather == WorldClock.WEATHER_RAIN:
+		GameState.record_local_event("chuva_comecou", "Começou a chover na Cidade Humana.")
+		ambient.show_banner("Começou a chover!")
+	# A feira está ativa das 08:00 às 12:00 (linha de diálogo da Marta).
+	var fair := GameState.hour() >= 8.0 and GameState.hour() < 12.0
+	for npc in npcs:
+		if npc.npc_id == "mercadora_marta":
+			npc.fair_active = fair
 
 func _update_info() -> void:
 	var character: Dictionary = GameState.active_character
