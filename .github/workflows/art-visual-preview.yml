@@ -1,6 +1,8 @@
 name: Capture art composition preview
 
 on:
+  push:
+    branches: [art/capture-visual-preview]
   workflow_dispatch:
   pull_request:
     branches: [main]
