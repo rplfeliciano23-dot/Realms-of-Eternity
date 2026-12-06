@@ -42,3 +42,31 @@ A direção visual não substitui os requisitos de implementação. Cada asset p
 - [ ] Integrar assets selecionados gradualmente às cenas existentes.
 
 **Nota:** até que o inventário seja concluído, não declarar que o estilo, as categorias ou os recursos internos do pacote foram integralmente analisados ou integrados.
+
+## Estilo visual observado no pacote
+
+A inspeção visual do conjunto de 28 imagens mostra uma direção coerente de **ilustração 2D pintada à mão**, com acabamento pictórico/texturizado, formas orgânicas, volumes bem definidos e paleta de fantasia medieval natural. Predominam verdes de vegetação, marrons de madeira/pedra/couro e tons quentes, com acentos vivos em recursos mágicos e detalhes.
+
+A linguagem visual não é pixel art. Os elementos aparecem como ilustrações individuais com transparência, enquanto os terrenos são texturas quadradas. Personagens e objetos têm volumes e iluminação pintados, com detalhes suficientes para serem lidos em escala de jogo.
+
+### Regras de continuidade visual
+
+- Usar ilustração pintada e texturizada como padrão; não substituir por pixel art, vetores planos ou arte cartoon simplificada.
+- Manter paleta natural e terrosa para ambientes e construções; reservar cores mais saturadas para elementos mágicos, raros ou interativos.
+- Personagens devem manter proporções, nível de acabamento, iluminação e riqueza de detalhes compatíveis com os personagens já existentes no pacote.
+- Construções, árvores, recursos e objetos devem manter o acabamento de ilustração recortada, com volume e leitura clara sobre o terreno.
+- Os quatro terrenos fornecidos devem ser avaliados dentro do mapa real antes de decidir escala, repetição e transições. Não presumir que sejam tiles seamless.
+- O banner de origem é uma composição horizontal de cenário, não um tileset.
+- Antes de criar variações de personagens existentes, comparar silhueta, roupa, materiais, proporções e tratamento de luz com as referências atuais.
+
+### Características técnicas observadas
+
+- 28 imagens no total, todas PNG.
+- 24 imagens em RGBA com transparência e 4 texturas/banner em RGB.
+- Personagens e objetos individuais variam aproximadamente de 376 a 768 px de largura e 630 a 768 px de altura.
+- Quatro texturas de terreno medem 512 × 512 px.
+- O banner de origem mede 2016 × 1008 px.
+- As imagens são estáticas (um quadro por arquivo).
+
+Essas observações descrevem o conteúdo visual do pacote. A escala de mundo, pivôs, colisões, animações, margens de tiles e importação final ainda precisam ser validadas dentro do Godot.
+
