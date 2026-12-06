@@ -43,22 +43,40 @@ func _build_mobile_controls() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "MobileHUD"
 	add_child(layer)
+
 	var joystick := TouchJoystickScript.new()
 	joystick.name = "MovementJoystick"
-	joystick.position = Vector2(36, 492)
+	joystick.anchor_left = 0.025
+	joystick.anchor_top = 1.0
+	joystick.anchor_right = 0.025
+	joystick.anchor_bottom = 1.0
+	joystick.offset_left = 0.0
+	joystick.offset_top = -210.0
+	joystick.offset_right = 188.0
+	joystick.offset_bottom = -22.0
 	joystick.custom_minimum_size = Vector2(188, 188)
-	joystick.size = Vector2(188, 188)
 	joystick.direction_changed.connect(Callable(player, "set_touch_direction"))
 	layer.add_child(joystick)
+
 	var title := Label.new()
-	title.text = "MOVIMENTAÇÃO • PROTÓTIPO"
+	title.text = "REALMS OF ETERNITY  •  TESTE DE MOVIMENTAÇÃO"
 	title.position = Vector2(28, 22)
 	title.add_theme_font_size_override("font_size", 22)
 	title.add_theme_color_override("font_color", Color("#f0dfb5"))
 	layer.add_child(title)
+
 	var help := Label.new()
-	help.text = "WASD / SETAS ou analógico de toque"
+	help.text = "Use o analógico para caminhar em qualquer direção"
 	help.position = Vector2(28, 54)
 	help.add_theme_font_size_override("font_size", 15)
 	help.add_theme_color_override("font_color", Color("#d4d0bf"))
 	layer.add_child(help)
+
+	var speed_label := Label.new()
+	speed_label.name = "SpeedReadout"
+	speed_label.position = Vector2(1050, 28)
+	speed_label.size = Vector2(200, 28)
+	speed_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	speed_label.add_theme_color_override("font_color", Color("#f0dfb5"))
+	layer.add_child(speed_label)
+	player.set_meta("speed_readout", speed_label)
