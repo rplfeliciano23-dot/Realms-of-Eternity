@@ -30,6 +30,9 @@ func _ensure_input() -> void:
 	# Tab alterna o alvo do E entre NPC e lugar quando os dois estão ao
 	# alcance (correção do conflito de interação).
 	_add_key_action("switch_target", [KEY_TAB])
+	# I abre o inventário (scripts/inventory.gd); registado aqui para
+	# os mapas poderem abrir o inventário antes de ele existir.
+	_add_key_action("inventory", [KEY_I])
 
 func _add_key_action(action_name: String, keys: Array) -> void:
 	if not InputMap.has_action(action_name):

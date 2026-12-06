@@ -14,6 +14,10 @@ extends Node2D
 ## ao alcance ao mesmo tempo, o E ativa o alvo mais próximo do jogador
 ## e o prompt mostra sempre esse alvo; Tab alterna para o outro alvo,
 ## para os dois serem alcançáveis do mesmo sítio.
+## Marco 4: nós de coleta (scripts/gather_node.gd) e inventário
+## (scripts/inventory.gd, tecla I). Um nó ao alcance é um terceiro tipo
+## de alvo: o E ativa o mais próximo entre NPC, lugar e nó, e o Tab
+## percorre os três, para todos serem alcançáveis do mesmo sítio.
 
 const MAP_SIZE := Vector2(1920, 1280)
 const WALL := 48.0
@@ -32,10 +36,12 @@ var gate_armed := false
 # Alvos ao alcance agora (o E ativa o selecionado, ver _refresh_prompt).
 var nearby_npcs: Array[NPC] = []
 var nearby_places: Array = []
-# "npc" ou "place": alvo fixado com Tab; "" = o mais próximo vence.
+var nearby_nodes: Array[GatherNode] = []
+# "npc", "place" ou "node": alvo fixado com Tab; "" = o mais próximo vence.
 var target_override := ""
-# "npc", "place" ou "": o alvo que o E vai ativar neste momento.
+# "npc", "place", "node" ou "": o alvo que o E vai ativar neste momento.
 var selected_kind := ""
+var current_node: GatherNode = null
 
 var npcs: Array[NPC] = []
 var current_npc: NPC = null
@@ -50,9 +56,25 @@ var dialogue_hint_label: Label
 
 var journal: Control = null
 var journal_open := false
+var inventory: Control = null
+var inventory_open := false
 var hud: CanvasLayer = null
 var clock_label: Label = null
 var ambient: WorldAmbient = null
+
+# Nós de coleta da Cidade Humana (Marco 4): pedra e ferro perto da
+# oficina e das muralhas, ervas nos jardins e madeira nas árvores.
+# O veio de ferro (1560, 640) fica entre a Oficina e a rota do Borin,
+# para NPC, lugar e nó poderem estar ao alcance ao mesmo tempo.
+const NODES := [
+	{"id": "cidade_pedra_1", "material": "pedra", "title": "Rocha", "pos": Vector2(200, 150)},
+	{"id": "cidade_pedra_2", "material": "pedra", "title": "Rocha", "pos": Vector2(1700, 150)},
+	{"id": "cidade_ferro_1", "material": "ferro", "title": "Veio de Ferro", "pos": Vector2(1560, 640)},
+	{"id": "cidade_ferro_2", "material": "ferro", "title": "Veio de Ferro", "pos": Vector2(1700, 400)},
+	{"id": "cidade_ervas_1", "material": "ervas", "title": "Ervas", "pos": Vector2(700, 150)},
+	{"id": "cidade_ervas_2", "material": "ervas", "title": "Ervas", "pos": Vector2(1150, 1050)},
+	{"id": "cidade_madeira_1", "material": "madeira", "title": "Árvore", "pos": Vector2(1150, 150)},
+]
 
 # Cada interativo: id, título, posição, descrição, lugar registado no save
 # e um feito opcional (só a oficina dá um feito, e só uma vez).
@@ -134,6 +156,7 @@ func _ready() -> void:
 	_build_player()
 	_build_npcs()
 	_build_interactables()
+	_build_nodes()
 	_build_hud()
 	_build_ambient()
 	_update_info()
@@ -145,6 +168,13 @@ func _process(_delta: float) -> void:
 		return
 	if Input.is_action_just_pressed("journal"):
 		open_journal()
+		return
+	# Com o inventário aberto, é ele que trata Esc/I; o mapa fica
+	# parado (jogador e NPCs sem física, relógio parado).
+	if inventory_open:
+		return
+	if Input.is_action_just_pressed("inventory"):
+		open_inventory()
 		return
 	if dialogue_open:
 		if Input.is_action_just_pressed("interact"):
@@ -287,6 +317,15 @@ func _build_interactables() -> void:
 		add_child(marker)
 		_label(self, String(data["title"]), Vector2(data["pos"].x - 70, data["pos"].y + 62), 15, Color("#f2eee5"))
 
+func _build_nodes() -> void:
+	for data in NODES:
+		var node := GatherNode.new()
+		node.name = "Node_" + String(data["id"])
+		add_child(node)
+		node.setup(data)
+		node.player_near.connect(_on_node_near)
+		node.player_left.connect(_on_node_left)
+
 func _build_hud() -> void:
 	hud = CanvasLayer.new()
 	add_child(hud)
@@ -296,16 +335,22 @@ func _build_hud() -> void:
 	top_bar.offset_bottom = 56
 	hud.add_child(top_bar)
 	info_label = _label(top_bar, "", Vector2(16, 14), 18, Color("#f2eee5"))
-	clock_label = _label(top_bar, "", Vector2(700, 15), 16, Color("#d7b36a"))
+	clock_label = _label(top_bar, "", Vector2(640, 15), 16, Color("#d7b36a"))
 	var journal_button := Button.new()
 	journal_button.text = "Diário (J)"
-	journal_button.position = Vector2(1040, 8)
+	journal_button.position = Vector2(880, 8)
 	journal_button.custom_minimum_size = Vector2(110, 40)
 	journal_button.pressed.connect(open_journal)
 	top_bar.add_child(journal_button)
+	var inventory_button := Button.new()
+	inventory_button.text = "Inventário (I)"
+	inventory_button.position = Vector2(1000, 8)
+	inventory_button.custom_minimum_size = Vector2(140, 40)
+	inventory_button.pressed.connect(open_inventory)
+	top_bar.add_child(inventory_button)
 	var back := Button.new()
 	back.text = "Voltar"
-	back.position = Vector2(1160, 8)
+	back.position = Vector2(1150, 8)
 	back.custom_minimum_size = Vector2(104, 40)
 	back.pressed.connect(_return_to_main)
 	top_bar.add_child(back)
@@ -314,7 +359,7 @@ func _build_hud() -> void:
 	bottom_bar.position = Vector2(0, 664)
 	bottom_bar.size = Vector2(1280, 56)
 	hud.add_child(bottom_bar)
-	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar  •  Tab alternar alvo  •  J diário  •  Portão sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
+	hint_label = _label(bottom_bar, "WASD/setas mover  •  E interagir/conversar/coletar  •  Tab alternar alvo  •  J diário  •  I inventário  •  Portão sul volta à origem", Vector2(16, 16), 16, Color("#f2eee5"))
 	prompt_label = _label(hud, "", Vector2(340, 600), 18, Color("#d7b36a"))
 	prompt_label.visible = false
 	desc_bg = ColorRect.new()
@@ -424,18 +469,51 @@ func _on_npc_left(npc: NPC) -> void:
 		target_override = ""
 	_refresh_prompt()
 
+func _on_node_near(node: GatherNode) -> void:
+	if not nearby_nodes.has(node):
+		nearby_nodes.append(node)
+	_refresh_prompt()
+
+func _on_node_left(node: GatherNode) -> void:
+	nearby_nodes.erase(node)
+	if target_override == "node" and current_node == node:
+		target_override = ""
+	_refresh_prompt()
+
+# Tipos de alvo ao alcance agora, por ordem de ciclo do Tab.
+func _kinds_present(nearest_npc: NPC, nearest_place: Dictionary, nearest_node: GatherNode) -> Array[String]:
+	var kinds: Array[String] = []
+	if nearest_npc != null:
+		kinds.append("npc")
+	if not nearest_place.is_empty():
+		kinds.append("place")
+	if nearest_node != null:
+		kinds.append("node")
+	return kinds
+
+# Nome curto de um tipo de alvo, para o texto "Tab para alternar para ...".
+func _kind_label(kind: String, nearest_npc: NPC, nearest_place: Dictionary, nearest_node: GatherNode) -> String:
+	if kind == "npc" and nearest_npc != null:
+		return "%s (%s)" % [nearest_npc.npc_name, nearest_npc.role]
+	if kind == "place" and not nearest_place.is_empty():
+		return String(nearest_place["title"])
+	if kind == "node" and nearest_node != null:
+		return "%s (%s)" % [Materials.display_name(nearest_node.material_id), nearest_node.title]
+	return ""
+
 # Escolhe o alvo do E: o mais próximo do jogador, salvo se o Tab fixou
-# o outro alvo (e ele continua ao alcance). O prompt mostra sempre o
+# outro alvo (e ele continua ao alcance). O prompt mostra sempre o
 # alvo que o E vai ativar, e é recalculado a cada frame, porque o NPC
-# anda e as distâncias mudam. O lugar por perto fica guardado em
-# `current` mesmo quando o alvo é o NPC, para o Tab voltar a ele.
+# anda e as distâncias mudam. O lugar e o nó por perto ficam guardados
+# mesmo quando o alvo é outro, para o Tab voltar a eles.
 func _refresh_prompt() -> void:
-	if dialogue_open or journal_open:
+	if dialogue_open or journal_open or inventory_open:
 		return
-	if nearby_npcs.is_empty() and nearby_places.is_empty():
+	if nearby_npcs.is_empty() and nearby_places.is_empty() and nearby_nodes.is_empty():
 		selected_kind = ""
 		current_npc = null
 		current = {}
+		current_node = null
 		target_override = ""
 		prompt_label.visible = false
 		return
@@ -453,57 +531,71 @@ func _refresh_prompt() -> void:
 		if d2 < place_dist:
 			place_dist = d2
 			nearest_place = place
-	var both := nearest_npc != null and not nearest_place.is_empty()
-	if target_override == "npc" and nearest_npc == null:
+	var nearest_node: GatherNode = null
+	var node_dist := INF
+	for node in nearby_nodes:
+		var d3: float = player.position.distance_to(node.global_position)
+		if d3 < node_dist:
+			node_dist = d3
+			nearest_node = node
+	var kinds := _kinds_present(nearest_npc, nearest_place, nearest_node)
+	if target_override != "" and not kinds.has(target_override):
 		target_override = ""
-	if target_override == "place" and nearest_place.is_empty():
-		target_override = ""
-	if target_override == "npc":
-		selected_kind = "npc"
-	elif target_override == "place":
-		selected_kind = "place"
-	elif both:
-		selected_kind = "npc" if npc_dist <= place_dist else "place"
-	elif nearest_npc != null:
-		selected_kind = "npc"
+	if target_override != "":
+		selected_kind = target_override
 	else:
-		selected_kind = "place"
+		# O mais próximo vence; em empate, NPC antes de lugar, lugar
+		# antes de nó.
+		selected_kind = "npc"
+		var best := npc_dist
+		if not nearest_place.is_empty() and place_dist < best:
+			selected_kind = "place"
+			best = place_dist
+		if nearest_node != null and node_dist < best:
+			selected_kind = "node"
 	current_npc = nearest_npc
 	current = nearest_place
+	current_node = nearest_node
 	# Se o alvo selecionado não é a saída, desarma a saída.
 	if selected_kind != "place" or String(current.get("id", "")) != "portao":
 		if gate_armed:
 			gate_armed = false
 			gate_button.visible = false
+	# O Tab leva ao próximo tipo ao alcance, em ciclo.
+	var tab_hint := ""
+	if kinds.size() > 1:
+		var next_index := (kinds.find(selected_kind) + 1) % kinds.size()
+		tab_hint = "  •  Tab para alternar para " + _kind_label(kinds[next_index], nearest_npc, nearest_place, nearest_node)
 	if selected_kind == "npc":
-		var text := "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role]
-		if both:
-			text += "  •  Tab para alternar para " + String(nearest_place["title"])
-		prompt_label.text = text
+		prompt_label.text = "Pressione E para conversar: %s (%s)" % [current_npc.npc_name, current_npc.role] + tab_hint
 		prompt_label.visible = true
 	elif selected_kind == "place":
 		if gate_armed and String(current.get("id", "")) == "portao":
 			prompt_label.text = "Pressione E novamente ou clique no botão para sair pelo portão."
 		else:
-			var text2 := "Pressione E para interagir: " + String(current["title"])
-			if both:
-				text2 += "  •  Tab para alternar para " + String(current_npc.npc_name) + " (" + String(current_npc.role) + ")"
-			prompt_label.text = text2
+			prompt_label.text = "Pressione E para interagir: " + String(current["title"]) + tab_hint
+		prompt_label.visible = true
+	elif selected_kind == "node":
+		if current_node.is_depleted():
+			prompt_label.text = "Esgotado: %s — volta mais tarde" % current_node.title + tab_hint
+		else:
+			prompt_label.text = "Pressione E para coletar: %s (%s)" % [Materials.display_name(current_node.material_id), current_node.title] + tab_hint
 		prompt_label.visible = true
 
-# Tab alterna o alvo do E para o outro alvo ao alcance. A escolha fica
-# até o jogador sair do alcance ou fechar um diálogo.
+# Tab percorre os tipos de alvo ao alcance em ciclo (NPC -> lugar ->
+# nó -> NPC...). A escolha fica até o jogador sair do alcance ou
+# fechar um diálogo.
 func _switch_target() -> void:
-	if dialogue_open or journal_open:
+	if dialogue_open or journal_open or inventory_open:
 		return
-	if nearby_npcs.is_empty() or nearby_places.is_empty():
+	var kinds := _kinds_present(current_npc, current, current_node)
+	if kinds.size() < 2:
 		return
+	var current_index := kinds.find(selected_kind)
 	if target_override == "":
-		target_override = "place" if selected_kind == "npc" else "npc"
-	elif target_override == "npc":
-		target_override = "place"
+		target_override = kinds[(current_index + 1) % kinds.size()]
 	else:
-		target_override = "npc"
+		target_override = kinds[(kinds.find(target_override) + 1) % kinds.size()]
 	gate_armed = false
 	gate_button.visible = false
 	_refresh_prompt()
@@ -552,7 +644,10 @@ func close_dialogue() -> void:
 
 func try_interact() -> bool:
 	# O alvo é o selecionado por _refresh_prompt (o mais próximo, ou o
-	# fixado com Tab): NPC e lugar já não competem pelo E.
+	# fixado com Tab): NPC, lugar e nó já não competem pelo E.
+	if selected_kind == "node" and current_node != null:
+		_gather_node(current_node)
+		return true
 	if selected_kind == "npc" and current_npc != null:
 		start_dialogue(current_npc)
 		return true
@@ -582,6 +677,34 @@ func try_interact() -> bool:
 	desc_bg.visible = true
 	return true
 
+# Coleta (Marco 4): 1 a 2 unidades por coleta; o nó regista a coleta
+# e esgota ao fim de 3 (ver GatherNode). Sem personagem ativo não há
+# coleta; com o inventário cheio, a coleta é bloqueada com uma
+# mensagem em vez de falhar em silêncio. Coletar com chuva ou à noite
+# funciona como de dia.
+func _gather_node(node: GatherNode) -> void:
+	if node.is_depleted():
+		desc_label.text = "Este nó está esgotado. Volta daqui a algumas horas — os nós voltam a crescer ao fim de 6 horas de jogo."
+		desc_label.visible = true
+		desc_bg.visible = true
+		return
+	if GameState.active_character.is_empty():
+		desc_label.text = "Crie um personagem para coletar materiais."
+		desc_label.visible = true
+		desc_bg.visible = true
+		return
+	var result: Dictionary = GameState.add_to_inventory(node.material_id, randi_range(1, 2))
+	var added := int(result.get("added", 0))
+	if added <= 0:
+		desc_label.text = "Inventário cheio (%d/%d). Não dá para coletar mais nada." % [GameState.inventory_total(), GameState.INVENTORY_CAPACITY]
+		desc_label.visible = true
+		desc_bg.visible = true
+		return
+	node.register_gather()
+	desc_label.text = "Você coletou %d %s. (Inventário: %d/%d)" % [added, Materials.display_name(node.material_id), GameState.inventory_total(), GameState.INVENTORY_CAPACITY]
+	desc_label.visible = true
+	desc_bg.visible = true
+
 func _return_to_main() -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
 
@@ -605,6 +728,31 @@ func open_journal() -> void:
 func _on_journal_closed() -> void:
 	journal = null
 	journal_open = false
+	player.set_physics_process(true)
+	for npc in npcs:
+		npc.set_physics_process(true)
+
+# Inventário (Marco 4): abre por cima do mapa e volta ao mesmo mapa ao
+# fechar, sem mexer na posição do jogador. Enquanto está aberto, o
+# jogador e os NPCs ficam parados (física desligada) e o relógio pausa,
+# como com o diário.
+func open_inventory() -> void:
+	if inventory_open or dialogue_open or journal_open:
+		return
+	inventory = load("res://scripts/inventory.gd").new()
+	inventory.name = "Inventory"
+	# O inventário fica por cima de tudo dentro do HUD (CanvasLayer).
+	hud.add_child(inventory)
+	inventory.closed.connect(_on_inventory_closed)
+	inventory_open = true
+	player.set_physics_process(false)
+	player.velocity = Vector2.ZERO
+	for npc in npcs:
+		npc.set_physics_process(false)
+
+func _on_inventory_closed() -> void:
+	inventory = null
+	inventory_open = false
 	player.set_physics_process(true)
 	for npc in npcs:
 		npc.set_physics_process(true)

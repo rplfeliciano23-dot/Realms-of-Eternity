@@ -22,7 +22,7 @@
 - [x] Dia/noite, clima e eventos locais.
 
 ## Marco 4: sobrevivência e criação
-- [ ] Coleta de materiais e inventário.
+- [x] Coleta de materiais e inventário.
 - [ ] Propriedades físicas dos materiais.
 - [ ] Fabricação experimental por combinação de componentes.
 - [ ] Ferramentas, oficinas e guildas específicas de cada cidade.

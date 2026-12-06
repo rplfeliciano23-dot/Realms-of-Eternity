@@ -23,6 +23,23 @@ var world_events: Array[Dictionary] = []
 # {} como padrão, sem apagar legados nem o personagem ativo.
 var npc_memories: Dictionary = {}
 
+# Coleta e inventário (Marco 4).
+# O inventário vive dentro de active_character["inventory"] (material
+# -> quantidade), como visited_places e deeds: pertence ao personagem,
+# por isso na morte permanente é arquivado com o legado e um novo
+# personagem começa com o inventário vazio. Capacidade total: 50
+# unidades; chegar ao limite bloqueia a coleta com uma mensagem.
+# Migração: saves v1 antigos não têm "inventory" no personagem nem
+# "node_states"; _load_world usa {} como padrão, sem perder nada.
+# node_states[node_id] = {"gathers_left": int, "depleted_at": float}
+# guarda o estado de cada nó de coleta: quantas coletas restam e, se
+# esgotado, em que minuto total de jogo esgotou (para renascer 6 horas
+# de jogo depois). Total de minutos: (dia - 1) * 1440 + minutos do dia.
+const INVENTORY_CAPACITY := 50
+const NODE_GATHERS := 3
+const NODE_RESPAWN_MINUTES := 360.0
+var node_states: Dictionary = {}
+
 # Relógio e clima do mundo (Marco 3 — dia/noite e clima).
 # world_minutes: minutos de jogo desde as 00:00 (0..1439). O dia começa
 # às 08:00 (480) e o clima começa limpo. Só avançam enquanto um mapa
@@ -51,7 +68,7 @@ func create_character(character_name: String, race: String) -> bool:
 		"name": clean_name, "race": race, "origin": stats["origem"],
 		"agilidade": stats["agilidade"], "forca": stats["forca"], "magia": stats["magia"],
 		"created_at": Time.get_datetime_string_from_system(true),
-		"visited_places": [], "deeds": []
+		"visited_places": [], "deeds": [], "inventory": {}
 	}
 	_record_event("personagem_criado", {"name": clean_name, "race": race, "origin": stats["origem"]})
 	_save_world()
@@ -73,6 +90,10 @@ func record_deed(description: String) -> void:
 
 func die_permanently(cause: String = "Destino desconhecido") -> void:
 	if active_character.is_empty(): return
+	# O inventário vai com o personagem: active_character é copiado
+	# por inteiro para o legado, por isso os materiais coletados ficam
+	# arquivados na história do personagem falecido e o próximo
+	# personagem começa com o inventário vazio.
 	var legacy := active_character.duplicate(true)
 	legacy["death_cause"] = cause
 	legacy["died_at"] = Time.get_datetime_string_from_system(true)
@@ -113,6 +134,68 @@ func record_npc_talk(npc_id: String) -> int:
 	_record_event("conversa_npc", {"npc": npc_id, "character": active_character.get("name", ""), "talks": talks})
 	_save_world()
 	return talks
+
+# ---------------------------------------------------------------- coleta e inventário
+
+func total_minutes() -> float:
+	return float(world_day - 1) * WorldClock.MINUTES_PER_DAY + world_minutes
+
+func inventory() -> Dictionary:
+	if active_character.is_empty():
+		return {}
+	var inv: Variant = active_character.get("inventory", {})
+	return inv if inv is Dictionary else {}
+
+func inventory_total() -> int:
+	var total := 0
+	for amount in inventory().values():
+		total += int(amount)
+	return total
+
+func inventory_count(material_id: String) -> int:
+	return int(inventory().get(material_id, 0))
+
+# Adiciona material ao inventário do personagem ativo, respeitando a
+# capacidade total. Devolve {"added": int, "total": int, "full": bool,
+# "has_character": bool}. A primeira coleta de cada material regista
+# um evento "coleta_material" na linha do tempo; a primeira coleta de
+# todas regista o feito "Primeira coleta". Sem personagem ativo,
+# nada é adicionado.
+func add_to_inventory(material_id: String, amount: int) -> Dictionary:
+	if active_character.is_empty() or not Materials.ALL.has(material_id):
+		return {"added": 0, "total": inventory_total(), "full": false, "has_character": false}
+	var inv: Dictionary = inventory()
+	if not active_character.has("inventory"):
+		active_character["inventory"] = inv
+	var total_before := inventory_total()
+	var first_of_material := inventory_count(material_id) == 0
+	var space := INVENTORY_CAPACITY - total_before
+	var added := mini(maxi(amount, 0), maxi(space, 0))
+	if added > 0:
+		inv[material_id] = inventory_count(material_id) + added
+		active_character["inventory"] = inv
+		if first_of_material:
+			_record_event("coleta_material", {
+				"material": material_id,
+				"name": Materials.display_name(material_id),
+				"character": active_character.get("name", ""),
+			})
+		if total_before == 0:
+			record_deed("Primeira coleta")
+		_save_world()
+	return {"added": added, "total": inventory_total(), "full": inventory_total() >= INVENTORY_CAPACITY, "has_character": true}
+
+# Estado persistido de um nó de coleta: quantas coletas restam e em
+# que minuto total de jogo esgotou (-1 se não está esgotado).
+func get_node_state(node_id: String) -> Dictionary:
+	var state: Variant = node_states.get(node_id, {})
+	if state is Dictionary and state.has("gathers_left"):
+		return state
+	return {"gathers_left": NODE_GATHERS, "depleted_at": -1.0}
+
+func set_node_state(node_id: String, gathers_left: int, depleted_at: float) -> void:
+	node_states[node_id] = {"gathers_left": maxi(gathers_left, 0), "depleted_at": depleted_at}
+	_save_world()
 
 func _record_event(kind: String, details: Dictionary) -> void:
 	world_events.append({"type": kind, "details": details, "at": Time.get_datetime_string_from_system(true)})
@@ -178,7 +261,7 @@ func record_local_event(event_name: String, text: String) -> void:
 	_save_world()
 
 func _save_world() -> void:
-	var data := {"active_character": active_character, "legacies": legacies, "world_events": world_events, "npc_memories": npc_memories, "world_day": world_day, "world_minutes": world_minutes, "world_weather": world_weather, "version": 1}
+	var data := {"active_character": active_character, "legacies": legacies, "world_events": world_events, "npc_memories": npc_memories, "node_states": node_states, "world_day": world_day, "world_minutes": world_minutes, "world_weather": world_weather, "version": 1}
 	var file := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
 	if file: file.store_string(JSON.stringify(data, "\t"))
 
@@ -194,6 +277,12 @@ func _load_world() -> void:
 		# Saves v1 antigos não têm "npc_memories": padrão vazio, sem perda de dados.
 		var mem: Variant = parsed.get("npc_memories", {})
 		npc_memories = mem if mem is Dictionary else {}
+		# Saves v1 antigos não têm "node_states" nem "inventory" no
+		# personagem: padrões vazios, sem perder nada.
+		var nodes: Variant = parsed.get("node_states", {})
+		node_states = nodes if nodes is Dictionary else {}
+		if not active_character.is_empty() and not active_character.has("inventory"):
+			active_character["inventory"] = {}
 		# Saves v1 antigos não têm relógio nem clima: dia 1, 08:00, limpo.
 		world_day = maxi(1, int(parsed.get("world_day", 1)))
 		world_minutes = clampf(float(parsed.get("world_minutes", 480.0)), 0.0, WorldClock.MINUTES_PER_DAY - 1.0)

@@ -149,6 +149,23 @@ func _build_sections(content: VBoxContainer) -> void:
 	for deed in deeds:
 		deed_lines.append(String(deed))
 	_section(content, "FEITOS (%d)" % deed_lines.size(), deed_lines, "Ainda nenhum feito registado.")
+	# 3.5 Inventário (Marco 4): total e os 3 materiais mais comuns.
+	var inv: Dictionary = GameState.inventory()
+	var inv_lines: Array[String] = []
+	if not inv.is_empty():
+		inv_lines.append("Total: %d / %d" % [GameState.inventory_total(), GameState.INVENTORY_CAPACITY])
+		var ids: Array = inv.keys()
+		ids.sort_custom(func(a: String, b: String) -> bool:
+			var ca := int(inv.get(a, 0))
+			var cb := int(inv.get(b, 0))
+			if ca != cb:
+				return ca > cb
+			return Materials.display_name(a) < Materials.display_name(b)
+		)
+		for i in mini(ids.size(), 3):
+			var material_id := String(ids[i])
+			inv_lines.append("%s — %d" % [Materials.display_name(material_id), int(inv.get(material_id, 0))])
+	_section(content, "INVENTÁRIO (%d)" % GameState.inventory_total(), inv_lines, "Inventário vazio.")
 	# 4. Conversas com NPCs (só do personagem ativo).
 	var talk_lines: Array[String] = []
 	if not ch.is_empty():
@@ -235,6 +252,11 @@ func _format_event(ev: Dictionary) -> String:
 				String(d.get("character", "Alguém")),
 				_npc_display(String(d.get("npc", ""))),
 				"%dª vez" % talks,
+			]
+		"coleta_material":
+			text = "%s coletou %s pela primeira vez." % [
+				String(d.get("character", "Alguém")),
+				String(d.get("name", "um material")),
 			]
 		"evento_local":
 			text = "%s — Dia %d, %s." % [
